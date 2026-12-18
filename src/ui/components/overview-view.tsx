@@ -78,29 +78,29 @@ export function OverviewView({
         </div>
       ) : (
         <>
-          {/* 会话与调用次数卡片 */}
+          {/* 会话与调用次数卡片（左右均衡排版） */}
           <div className="grid grid-cols-2 gap-2">
-            <div className="card p-3">
-              <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+            <div className="card px-3 py-2.5 flex items-center justify-between gap-2">
+              <span className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
                 对话数
-              </div>
-              <div className="num text-[15px] font-semibold mt-1">
+              </span>
+              <span className="num text-[15px] font-semibold">
                 {overview.sessionCount}
-                <span className="text-[10px] font-normal ml-1" style={{ color: 'var(--fg-muted)' }}>
+                <span className="text-[10px] font-normal ml-0.5" style={{ color: 'var(--fg-muted)' }}>
                   个
                 </span>
-              </div>
+              </span>
             </div>
-            <div className="card p-3">
-              <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+            <div className="card px-3 py-2.5 flex items-center justify-between gap-2">
+              <span className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
                 模型调用
-              </div>
-              <div className="num text-[15px] font-semibold mt-1">
+              </span>
+              <span className="num text-[15px] font-semibold">
                 {overview.requestCount}
-                <span className="text-[10px] font-normal ml-1" style={{ color: 'var(--fg-muted)' }}>
+                <span className="text-[10px] font-normal ml-0.5" style={{ color: 'var(--fg-muted)' }}>
                   次
                 </span>
-              </div>
+              </span>
             </div>
           </div>
 
