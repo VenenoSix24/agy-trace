@@ -37,9 +37,11 @@ export function computeCacheHitRate(inputTokens: number, cacheReadTokens: number
 }
 
 export function computeTps(outputTokens: number, streamingMs: number | null): number | null {
-  // 过滤极短缓冲一次性吐字，避免峰值 TPS 失真
+  // 过滤极短缓冲或服务端整块下发导致的异常离群值
   if (!outputTokens || outputTokens < 30 || !streamingMs || streamingMs < 500) return null;
-  return Number(((outputTokens * 1000) / streamingMs).toFixed(1));
+  const tps = (outputTokens * 1000) / streamingMs;
+  if (tps > 600) return null;
+  return Number(tps.toFixed(1));
 }
 
 function toToolStats(records: Record<string, ToolRecord>, fallbackCounts?: Map<string, number>): ToolStat[] {
