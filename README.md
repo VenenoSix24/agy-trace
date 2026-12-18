@@ -79,3 +79,11 @@ cd agy-trace
 - **Windows**：`%USERPROFILE%\.gemini\config\plugins\agy-trace`
 
 安装后在 Antigravity 右上角 **`⋯ → Plugins → agy-trace`** 即可打开右侧面板。
+
+## 致谢
+
+感谢 [LINUX DO 社区](https://linux.do/)。
+
+## 许可协议
+
+本项目基于 [MIT License](./LICENSE) 开源。
