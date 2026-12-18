@@ -1,6 +1,6 @@
 {
   "name": "agy-trace",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Google Antigravity 零注入本地状态追踪插件",
   "license": "MIT",

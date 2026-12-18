@@ -52,7 +52,7 @@ export function useTraceApp() {
   const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
-  const [version, setVersion] = useState('0.3.0');
+  const [version, setVersion] = useState('0.3.1');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -205,7 +205,7 @@ export function useTraceApp() {
   }, [callTool, flashNotice, selectedSessionId, snapshot?.conversationId]);
 
   useEffect(() => {
-    const app = new App({ name: 'agy-trace', version: '0.3.0' }, {});
+    const app = new App({ name: 'agy-trace', version: '0.3.1' }, {});
     appRef.current = app;
 
     app.ontoolresult = (result) => {
