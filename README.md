@@ -1,6 +1,8 @@
 # agy-trace
 
-![agy-trace cover](./media/cover.png)
+<p align="center">
+  <img src="./media/cover.png" alt="agy-trace cover" width="720" />
+</p>
 
 Google Antigravity 桌面版零注入、纯本地状态追踪插件。
 
@@ -16,12 +18,14 @@ Google Antigravity 桌面版零注入、纯本地状态追踪插件。
 
 ## 预览截图
 
-![对话末尾状态条](./media/p3.png)
+<p align="center">
+  <img src="./media/p3.png" alt="对话末尾状态条" width="660" />
+</p>
 
 <p align="center">
-  <img src="./media/p1.png" alt="当前会话" width="48%" />
-  &nbsp;
-  <img src="./media/p2.png" alt="用量总览" width="48%" />
+  <img src="./media/p1.png" alt="当前会话" width="290" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="./media/p2.png" alt="用量总览" width="290" />
 </p>
 
 ## 安装方式
@@ -41,7 +45,15 @@ npx github:VenenoSix24/agy-trace doctor      # 检查安装与运行环境
 npx github:VenenoSix24/agy-trace uninstall   # 一键卸载
 ```
 
-### 方式 2：从源码安装
+### 方式 2：让 Antigravity / AI Agent 自动安装
+
+直接把下面这段话发给 Antigravity 或其他 AI 编程助手即可：
+
+```text
+请帮我安装 agy-trace 插件：执行 npx github:VenenoSix24/agy-trace install，安装完成后运行 npx github:VenenoSix24/agy-trace doctor 检查环境并反馈结果。
+```
+
+### 方式 3：从源码安装
 
 **macOS / Linux：**
 
@@ -59,7 +71,7 @@ cd agy-trace
 .\install.ps1
 ```
 
-### 方式 3：下载 Release 免构建包
+### 方式 4：下载 Release 免构建包
 
 前往 [GitHub Releases](https://github.com/VenenoSix24/agy-trace/releases) 下载 `agy-trace-v*.zip`，解压到：
 
