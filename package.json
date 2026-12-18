@@ -31,6 +31,7 @@
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.mjs --external:node:sqlite",
     "build:hook": "esbuild src/hooks/trace-hook.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/hooks/trace-hook.mjs --external:node:sqlite",
     "build": "npm run build:ui && npm run build:server && npm run build:hook",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run typecheck && npm run build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "node --test --import tsx tests/*.test.ts"
