@@ -158,7 +158,7 @@ export function SettingsView({
           <div>
             <div className="font-semibold">对话末尾状态条</div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-              新回复后附加 0-Token 指标（不发送给模型）
+              新回复后附加 0-Token 指标
             </div>
           </div>
           <ToggleSwitch

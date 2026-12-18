@@ -32,7 +32,7 @@ Google Antigravity 桌面版零注入、纯本地状态追踪插件。
 
 前置条件：Node.js >= 22。
 
-### 方式 1：NPX 一键安装（推荐，全平台通用）
+### 方式 1：NPX 一键安装（推荐）
 
 ```bash
 npx github:VenenoSix24/agy-trace install
@@ -47,7 +47,7 @@ npx github:VenenoSix24/agy-trace uninstall   # 一键卸载
 
 ### 方式 2：让 Antigravity / AI Agent 自动安装
 
-直接把下面这段话发给 Antigravity 或其他 AI 编程助手即可：
+将下面这段话发给 Antigravity 或其他 AI 即可：
 
 ```text
 请帮我安装 agy-trace 插件：执行 npx github:VenenoSix24/agy-trace install，安装完成后运行 npx github:VenenoSix24/agy-trace doctor 检查环境并反馈结果。
