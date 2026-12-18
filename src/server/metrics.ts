@@ -363,36 +363,58 @@ function resolveSessionTitle(
   return id ? `会话 ${id.slice(0, 8)}` : '未检测到会话';
 }
 
+/** 按真实最后发言/生成时间排序会话，避免被后台 SQLite WAL 刷新污染 */
+function getRealSessionTimestamp(
+  appDataDir: string,
+  id: string,
+  fallbackMtimeMs: number,
+  hookUpdatedMs?: number,
+): number {
+  const loaded = loadSessionTurns(appDataDir, id, fallbackMtimeMs);
+  const lastTurnTs = loaded.turns[loaded.turns.length - 1]?.timestampMs || 0;
+  return Math.max(lastTurnTs, hookUpdatedMs || 0);
+}
+
 export function buildAvailableSessions(
   appDataDir: string,
   discovered: DiscoveredSession[],
   metaMap?: Map<string, ConversationMeta>,
+  hookConversations?: Record<string, { lastUpdatedMs?: number }>,
 ): SessionSummaryItem[] {
-  return discovered.slice(0, 15).map((item) => {
-    const loaded = loadSessionTurns(appDataDir, item.id, item.updatedAtMs);
-    const totalTokens = loaded.turns.reduce(
-      (sum, t) => sum + t.inputTokens + t.cacheReadTokens + t.outputTokens,
-      0,
-    );
-    const model = loaded.turns[loaded.turns.length - 1]?.model || 'Unknown';
-    return {
-      id: item.id,
-      title: resolveSessionTitle(item.id, metaMap, loaded.transcript),
-      updatedAtMs: item.updatedAtMs,
-      model,
-      totalTokens,
-      isRunning: Boolean(metaMap?.get(item.id)?.isRunning),
-    };
-  });
+  return discovered
+    .slice(0, 18)
+    .map((item) => {
+      const loaded = loadSessionTurns(appDataDir, item.id, item.updatedAtMs);
+      const totalTokens = loaded.turns.reduce(
+        (sum, t) => sum + t.inputTokens + t.cacheReadTokens + t.outputTokens,
+        0,
+      );
+      const model = loaded.turns[loaded.turns.length - 1]?.model || 'Unknown';
+      const lastTurnTs = loaded.turns[loaded.turns.length - 1]?.timestampMs || 0;
+      const hookTs = hookConversations?.[item.id]?.lastUpdatedMs || 0;
+      const realTs = Math.max(lastTurnTs, hookTs) || item.updatedAtMs;
+      return {
+        id: item.id,
+        title: resolveSessionTitle(item.id, metaMap, loaded.transcript),
+        updatedAtMs: realTs,
+        model,
+        totalTokens,
+        isRunning: Boolean(metaMap?.get(item.id)?.isRunning),
+      };
+    })
+    .sort((a, b) => Number(b.isRunning) - Number(a.isRunning) || b.updatedAtMs - a.updatedAtMs)
+    .slice(0, 15);
 }
 
 /** 仅按需列出近期对话（供下拉框展开时懒加载，避免拖慢首屏） */
 export function listAvailableSessions(
   appDataDir: string,
+  dataDir: string,
   metaMap?: Map<string, ConversationMeta>,
 ): SessionSummaryItem[] {
-  const discovered = discoverSessions(appDataDir, 15);
-  return buildAvailableSessions(appDataDir, discovered, metaMap);
+  const discovered = discoverSessions(appDataDir, 20);
+  const hookStore = loadHookStore(dataDir);
+  return buildAvailableSessions(appDataDir, discovered, metaMap, hookStore.conversations);
 }
 
 /** 获取指定会话（或最新活跃会话）的实时状态快照 */
@@ -405,18 +427,44 @@ export function buildSessionSnapshot(
   metaMap?: Map<string, ConversationMeta>,
 ): SessionSnapshot {
   const hookStore = loadHookStore(dataDir);
-  const discovered = discoverSessions(appDataDir, includeSessionList ? 20 : 5);
+  const discovered = discoverSessions(appDataDir, includeSessionList ? 20 : 8);
 
   let targetId =
     requestedConversationId && VALID_ID_RE.test(requestedConversationId)
       ? requestedConversationId
       : '';
   if (!targetId) {
-    // 优先跟随当前正在运行的对话，其次最近活跃对话
+    // 优先级：1) 正在运行的对话 2) Hook 最近真实触发的对话 3) 真实最后发言时间最新的对话
     const runningId = metaMap
       ? discovered.find((d) => metaMap.get(d.id)?.isRunning)?.id
       : undefined;
-    targetId = runningId || discovered[0]?.id || hookStore.lastConversationId || '';
+    if (runningId) {
+      targetId = runningId;
+    } else if (
+      hookStore.lastConversationId &&
+      VALID_ID_RE.test(hookStore.lastConversationId) &&
+      discovered.some((d) => d.id === hookStore.lastConversationId)
+    ) {
+      targetId = hookStore.lastConversationId;
+    } else if (discovered.length > 0) {
+      let bestId = discovered[0].id;
+      let bestTs = -1;
+      for (const d of discovered.slice(0, 6)) {
+        const ts = getRealSessionTimestamp(
+          appDataDir,
+          d.id,
+          d.updatedAtMs,
+          hookStore.conversations[d.id]?.lastUpdatedMs,
+        );
+        if (ts > bestTs) {
+          bestTs = ts;
+          bestId = d.id;
+        }
+      }
+      targetId = bestId;
+    } else {
+      targetId = hookStore.lastConversationId || '';
+    }
   }
 
   const hookState = targetId ? hookStore.conversations[targetId] : undefined;
@@ -497,7 +545,9 @@ export function buildSessionSnapshot(
     events,
     loopAlert,
     tools: toToolStats(hookState?.tools || {}, transcript?.toolCounts).slice(0, 10),
-    availableSessions: includeSessionList ? buildAvailableSessions(appDataDir, discovered, metaMap) : [],
+    availableSessions: includeSessionList
+      ? buildAvailableSessions(appDataDir, discovered, metaMap, hookStore.conversations)
+      : [],
   };
 }
 

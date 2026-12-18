@@ -24,6 +24,7 @@ import {
   listAvailableSessions,
 } from './metrics.js';
 import { fetchConversationMetaMap } from './conversation-titles.js';
+import { checkForUpdate, readPluginMeta } from './updater.js';
 
 // Agy Trace MCP App 服务端（纯本地只读，零外部网络请求）
 
@@ -78,8 +79,9 @@ function formatSummaryText(
 const VALID_RANGES = new Set<TimeRange>(['all', 'day', 'week', 'month']);
 
 export function createTraceServer(appDataDir: string, dataDir: string): Server {
+  const meta = readPluginMeta();
   const server = new Server(
-    { name: 'agy-trace', version: '0.1.0' },
+    { name: 'agy-trace', version: meta.version },
     { capabilities: { tools: {}, resources: {} } },
   );
 
@@ -87,8 +89,8 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     resources: [
       {
         uri: APP_URI,
-        name: 'Agy Trace Panel',
-        description: 'Agy Trace 状态追踪面板',
+        name: 'agy-trace',
+        description: 'agy-trace 状态追踪面板',
         mimeType: APP_MIME,
         _meta: {
           ui: { prefersBorder: false },
@@ -119,8 +121,8 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     tools: [
       {
         name: 'open_trace',
-        title: 'Agy Trace',
-        description: '打开 Agy Trace 面板查看当前会话上下文、Token、缓存命中率、TTFT、纯解码 TPS 与用量总览。',
+        title: 'agy-trace',
+        description: '打开 agy-trace 面板查看当前会话上下文、Token、缓存命中率、TTFT、纯解码 TPS 与用量总览。',
         inputSchema: {
           type: 'object',
           properties: {
@@ -136,8 +138,8 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
           ui: { resourceUri: APP_URI },
           'com.google.antigravity/ui': {
             entrypoints: [
-              { type: 'aux_pane', title: 'Agy Trace' },
-              { type: 'global', title: 'Agy Trace' },
+              { type: 'aux_pane', title: 'agy-trace' },
+              { type: 'global', title: 'agy-trace' },
             ],
           },
         },
@@ -189,13 +191,25 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
           properties: {
             inlineStatusEnabled: { type: 'boolean' },
             inlineStatusStyle: { type: 'string', enum: ['icon', 'text'] },
+            inlineStatusMetrics: {
+              type: 'array',
+              items: { type: 'string', enum: ['tps', 'ttft', 'cache', 'context', 'turnTokens'] },
+            },
             loopBreakerThreshold: { type: 'integer', minimum: 3, maximum: 10 },
             loopBreakerInjectHint: { type: 'boolean' },
             contextWarnPct: { type: 'integer', minimum: 40, maximum: 90 },
             contextDangerPct: { type: 'integer', minimum: 45, maximum: 98 },
             refreshIntervalMs: { type: 'integer', minimum: 1000, maximum: 15000 },
+            autoCheckUpdate: { type: 'boolean' },
           },
         },
+        _meta: { ui: { visibility: ['app'] } },
+      },
+      {
+        name: 'check_update',
+        title: '检查插件更新',
+        description: '检查 GitHub 最新版本。',
+        inputSchema: { type: 'object', properties: {} },
         _meta: { ui: { visibility: ['app'] } },
       },
       {
@@ -227,7 +241,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const overview = view === 'overview' ? buildOverviewSummary(appDataDir, dataDir, 'day') : null;
       return {
         content: [{ type: 'text', text: formatSummaryText(snapshot) }],
-        structuredContent: { view, snapshot, overview, settings },
+        structuredContent: { view, snapshot, overview, settings, version: meta.version },
       };
     }
 
@@ -244,10 +258,18 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
 
     if (name === 'list_sessions') {
       const metaMap = await fetchConversationMetaMap();
-      const sessions = listAvailableSessions(appDataDir, metaMap);
+      const sessions = listAvailableSessions(appDataDir, dataDir, metaMap);
       return {
         content: [{ type: 'text', text: 'ok' }],
         structuredContent: { sessions },
+      };
+    }
+
+    if (name === 'check_update') {
+      const update = await checkForUpdate();
+      return {
+        content: [{ type: 'text', text: 'ok' }],
+        structuredContent: { update },
       };
     }
 
@@ -267,7 +289,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const settings = loadSettings(dataDir);
       return {
         content: [{ type: 'text', text: 'ok' }],
-        structuredContent: { settings },
+        structuredContent: { settings, version: meta.version },
       };
     }
 

@@ -1,7 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { DEFAULT_SETTINGS, type TraceSettings } from '../shared/types.js';
+import {
+  ALL_INLINE_METRICS,
+  DEFAULT_SETTINGS,
+  type InlineStatusMetric,
+  type TraceSettings,
+} from '../shared/types.js';
 
 // 插件配置与 Hooks 运行时状态的本地持久化读写
 
@@ -85,6 +90,13 @@ export function clampSettings(raw: Partial<TraceSettings>): TraceSettings {
     : Math.max(safeWarn + 5, DEFAULT_SETTINGS.contextDangerPct);
 
   const rawStyle = raw.inlineStatusStyle;
+  const validMetricSet = new Set<string>(ALL_INLINE_METRICS);
+  const rawMetrics = Array.isArray(raw.inlineStatusMetrics)
+    ? raw.inlineStatusMetrics.filter((m): m is InlineStatusMetric =>
+        typeof m === 'string' && validMetricSet.has(m),
+      )
+    : null;
+
   return {
     inlineStatusEnabled:
       typeof raw.inlineStatusEnabled === 'boolean'
@@ -94,6 +106,8 @@ export function clampSettings(raw: Partial<TraceSettings>): TraceSettings {
       rawStyle === 'text' || rawStyle === 'icon'
         ? rawStyle
         : DEFAULT_SETTINGS.inlineStatusStyle,
+    inlineStatusMetrics:
+      rawMetrics && rawMetrics.length > 0 ? rawMetrics : DEFAULT_SETTINGS.inlineStatusMetrics,
     loopBreakerThreshold:
       Number.isInteger(threshold) && threshold >= 3 && threshold <= 10
         ? threshold
@@ -108,6 +122,10 @@ export function clampSettings(raw: Partial<TraceSettings>): TraceSettings {
       Number.isFinite(refreshMs) && refreshMs >= 1000 && refreshMs <= 15000
         ? Math.round(refreshMs)
         : DEFAULT_SETTINGS.refreshIntervalMs,
+    autoCheckUpdate:
+      typeof raw.autoCheckUpdate === 'boolean'
+        ? raw.autoCheckUpdate
+        : DEFAULT_SETTINGS.autoCheckUpdate,
   };
 }
 

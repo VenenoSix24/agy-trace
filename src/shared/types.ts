@@ -1,26 +1,48 @@
 export type TimeRange = 'all' | 'day' | 'week' | 'month';
 
 export type InlineStatusStyle = 'icon' | 'text';
+export type InlineStatusMetric = 'tps' | 'ttft' | 'cache' | 'context' | 'turnTokens';
+
+export const ALL_INLINE_METRICS: InlineStatusMetric[] = [
+  'tps',
+  'ttft',
+  'cache',
+  'context',
+  'turnTokens',
+];
 
 export interface TraceSettings {
   inlineStatusEnabled: boolean;
   inlineStatusStyle: InlineStatusStyle;
+  inlineStatusMetrics: InlineStatusMetric[];
   loopBreakerThreshold: number;
   loopBreakerInjectHint: boolean;
   contextWarnPct: number;
   contextDangerPct: number;
   refreshIntervalMs: number;
+  autoCheckUpdate: boolean;
 }
 
 export const DEFAULT_SETTINGS: TraceSettings = {
   inlineStatusEnabled: false,
   inlineStatusStyle: 'icon',
+  inlineStatusMetrics: ['tps', 'ttft', 'cache', 'context', 'turnTokens'],
   loopBreakerThreshold: 5,
   loopBreakerInjectHint: false,
   contextWarnPct: 70,
   contextDangerPct: 85,
   refreshIntervalMs: 3000,
+  autoCheckUpdate: false,
 };
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  checkedAtMs: number;
+  error?: string;
+}
 
 export interface ContextCategory {
   label: string;

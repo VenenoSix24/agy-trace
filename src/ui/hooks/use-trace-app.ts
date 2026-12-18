@@ -11,6 +11,7 @@ import {
   type SessionSummaryItem,
   type TimeRange,
   type TraceSettings,
+  type UpdateCheckResult,
 } from '../../shared/types';
 
 // 管理 MCP App 宿主桥接、定时刷新与配置同步
@@ -22,6 +23,7 @@ interface InitialPayload {
   snapshot?: SessionSnapshot;
   overview?: OverviewSummary;
   settings?: TraceSettings;
+  version?: string;
 }
 
 function syncHostTheme(ctx?: ReturnType<App['getHostContext']>): void {
@@ -50,6 +52,9 @@ export function useTraceApp() {
   const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
+  const [version, setVersion] = useState('0.2.0');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState('');
@@ -146,6 +151,36 @@ export function useTraceApp() {
     }
   }, [canMessage, flashNotice]);
 
+  const checkUpdate = useCallback(
+    async (manual = true) => {
+      setCheckingUpdate(true);
+      try {
+        const res = await callTool<{ update?: UpdateCheckResult }>('check_update');
+        if (res?.update) {
+          setUpdateInfo(res.update);
+          if (manual) {
+            if (res.update.error) flashNotice(res.update.error);
+            else if (res.update.hasUpdate) flashNotice(`发现新版本 v${res.update.latestVersion}`);
+            else flashNotice('当前已是最新版本');
+          }
+        }
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [callTool, flashNotice],
+  );
+
+  const openExternalUrl = useCallback(async (url: string) => {
+    if (!url) return;
+    const app = appRef.current;
+    try {
+      await app?.openLink({ url });
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }, []);
+
   const clearLoopAlert = useCallback(async () => {
     const convId = snapshot?.conversationId || selectedSessionId;
     const res = await callTool<{ snapshot?: SessionSnapshot }>('reset_loop_alert', {
@@ -158,7 +193,7 @@ export function useTraceApp() {
   }, [callTool, flashNotice, selectedSessionId, snapshot?.conversationId]);
 
   useEffect(() => {
-    const app = new App({ name: 'Agy Trace', version: '0.1.0' }, {});
+    const app = new App({ name: 'agy-trace', version: '0.2.0' }, {});
     appRef.current = app;
 
     app.ontoolresult = (result) => {
@@ -169,6 +204,7 @@ export function useTraceApp() {
       if (data.snapshot) setSnapshot(data.snapshot);
       if (data.overview) setOverview(data.overview);
       if (data.settings) setSettings(data.settings);
+      if (data.version) setVersion(data.version);
       setLoading(false);
     };
 
@@ -194,9 +230,10 @@ export function useTraceApp() {
         if (cancelled || receivedInitialRef.current) return;
 
         const s = (snapRes?.structuredContent as { snapshot?: SessionSnapshot } | undefined)?.snapshot;
-        const cfg = (setRes?.structuredContent as { settings?: TraceSettings } | undefined)?.settings;
+        const setData = setRes?.structuredContent as { settings?: TraceSettings; version?: string } | undefined;
         if (s) setSnapshot(s);
-        if (cfg) setSettings(cfg);
+        if (setData?.settings) setSettings(setData.settings);
+        if (setData?.version) setVersion(setData.version);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -243,6 +280,9 @@ export function useTraceApp() {
     sessions,
     overview,
     settings,
+    version,
+    updateInfo,
+    checkingUpdate,
     loading,
     refreshing,
     notice,
@@ -252,5 +292,7 @@ export function useTraceApp() {
     updateSettings,
     triggerCompact,
     clearLoopAlert,
+    checkUpdate,
+    openExternalUrl,
   };
 }

@@ -23,6 +23,9 @@ export function App() {
     sessions,
     overview,
     settings,
+    version,
+    updateInfo,
+    checkingUpdate,
     loading,
     refreshing,
     notice,
@@ -32,6 +35,8 @@ export function App() {
     updateSettings,
     triggerCompact,
     clearLoopAlert,
+    checkUpdate,
+    openExternalUrl,
   } = useTraceApp();
 
   const handleTabChange = (next: ActiveTab) => {
@@ -45,7 +50,7 @@ export function App() {
       {/* 顶部导航栏 */}
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold tracking-tight">Agy Trace</span>
+          <span className="text-sm font-semibold tracking-tight">agy-trace</span>
         </div>
         <nav
           className="inline-flex p-0.5 rounded-lg gap-0.5"
@@ -106,7 +111,15 @@ export function App() {
       ) : activeTab === 'overview' ? (
         <OverviewView overview={overview} range={range} onChangeRange={handleSelectRange} />
       ) : (
-        <SettingsView settings={settings} onUpdate={(patch) => void updateSettings(patch)} />
+        <SettingsView
+          settings={settings}
+          version={version}
+          updateInfo={updateInfo}
+          checkingUpdate={checkingUpdate}
+          onUpdate={(patch) => void updateSettings(patch)}
+          onCheckUpdate={() => void checkUpdate(true)}
+          onOpenRelease={(url) => void openExternalUrl(url)}
+        />
       )}
     </div>
   );

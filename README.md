@@ -1,27 +1,51 @@
-# Agy Trace
+# agy-trace
 
-Google Antigravity 桌面版零注入本地状态追踪插件。
+Google Antigravity 桌面版 **零注入、纯本地** 状态追踪插件。
 
-## 功能
+> **合规声明**：仅基于 Antigravity 官方 `Plugin + Hooks + MCP App` 机制与本机只读日志/数据库运行。不注入 Electron/CDP、不修改客户端文件、不读取账号凭据、不抓取云端配额、不主动发起外部请求（检查更新需手动点击或主动开启）。
 
-- **当前会话状态**：上下文窗口占比圆环（70% / 85% 阈值变色 + 一键 `/compact`）、纯解码 TPS、TTFT、单轮与总用时
-- **Token 与缓存**：总 Token / 总输出（附思考与正文拆分）、总输入（附缓存读取与新输入拆分）、缓存命中率
-- **节点监控**：掉缓存提醒、上下文压缩节点记录、连续相同报错死循环提醒（默认 5 次，可调 3~10 次）
-- **工具统计**：工具调用次数、平均耗时、失败率排行
-- **用量总览**：支持按 `总计 / 今日 / 本周 / 本月` 筛选总量与各模型分布
-- **对话末尾 0-Token 状态条**：通过官方 Hook `metadata.user_markdown` 可选开启，不占模型上下文
+## 核心功能
 
-## 合规说明
+- **当前会话状态**：上下文窗口渐变圆环（阈值变色 + 一键压缩 + 构成占比图表）、纯解码速度（TPS）、首字延迟（TTFT）、单次与累计用时
+- **Token 与缓存**：总 Token / 总输出（思考与正文拆分）、总输入（缓存读取与新输入拆分）、缓存命中率
+- **关键节点与保护**：上下文压缩记录、同模型短间隔掉缓存检测、连续相同报错提醒（默认 5 次，可调 3~10 次）
+- **用量总览**：支持按 `今日 / 本周 / 本月 / 总计` 查看 Token、速度、模型分布与工具耗时
+- **对话末尾 0-Token 状态条**：通过官方 Hook `metadata.user_markdown` 可选开启，支持 `图标版 / 文字版` 与自定义指标勾选
 
-- 仅使用 Antigravity 官方 `Plugin + Hooks + MCP App` 机制与本机只读会话日志/数据库
-- 不注入 Electron / CDP、不修改客户端文件、不读取账号凭据、不发起外部网络请求
+## 安装方式
 
-## 构建与本地安装
+### 方式 1：使用一键脚本（推荐）
 
 ```bash
-npm install
-npm run build
-ln -s "$(pwd)" ~/.gemini/config/plugins/agy-trace
+git clone https://github.com/<your-username>/agy-trace.git
+cd agy-trace
+chmod +x install.sh && ./install.sh
 ```
 
-安装后在 Antigravity 桌面版右上角 `⋯ → Plugins` 或右侧辅助栏 `+` 打开 **Agy Trace**。
+Windows PowerShell：
+
+```powershell
+git clone https://github.com/<your-username>/agy-trace.git
+cd agy-trace
+.\install.ps1
+```
+
+### 方式 2：使用 Antigravity CLI
+
+```bash
+agy plugin install https://github.com/<your-username>/agy-trace
+```
+
+### 方式 3：下载 Release 免构建包
+
+前往 GitHub Releases 下载 `agy-trace-v*.zip`，解压到 `~/.gemini/config/plugins/agy-trace`（Windows 为 `%USERPROFILE%\.gemini\config\plugins\agy-trace`）。
+
+安装后在 Antigravity 右上角 **`⋯ → Plugins → agy-trace`** 即可打开右侧面板。
+
+## 卸载
+
+```bash
+./uninstall.sh
+```
+
+或直接删除 `~/.gemini/config/plugins/agy-trace`。

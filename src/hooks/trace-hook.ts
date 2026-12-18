@@ -126,37 +126,49 @@ export function handleHookEvent(
       const lastPlanner = tr?.plannerSteps[tr.plannerSteps.length - 1];
       if (lastPlanner && !lastPlanner.hasToolCalls) {
         const snap = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false);
-        const parts: string[] = [snap.model];
-        if (settings.inlineStatusStyle === 'icon') {
-          if (snap.speed.latestTps !== null) parts.push(`⚡ 速度 ${snap.speed.latestTps} t/s`);
-          if (snap.speed.latestTtftMs !== null) {
-            parts.push(`⏱ 首字 ${(snap.speed.latestTtftMs / 1000).toFixed(2)}s`);
-          }
-          if (snap.tokens.cacheHitRate !== null) parts.push(`♻ 缓存 ${snap.tokens.cacheHitRate}%`);
-          parts.push(`◉ 上下文 ${snap.context.usedPct}%`);
-          parts.push(`Σ 总计 ${formatCompactTokens(snap.tokens.total)}`);
-        } else {
-          if (snap.speed.latestTtftMs !== null) {
-            parts.push(`首字 ${(snap.speed.latestTtftMs / 1000).toFixed(2)}s`);
-          }
-          if (snap.speed.latestTps !== null) parts.push(`${snap.speed.latestTps} t/s`);
-          if (snap.tokens.cacheHitRate !== null) parts.push(`缓存 ${snap.tokens.cacheHitRate}%`);
-          parts.push(`上下文 ${snap.context.usedPct}%`);
-          parts.push(`总 ${formatCompactTokens(snap.tokens.total)}`);
+        const lastTurn = snap.turns[0];
+        const turnTotal = lastTurn
+          ? lastTurn.inputTokens + lastTurn.cacheReadTokens + lastTurn.outputTokens
+          : lastPlanner.inputTokens + lastPlanner.cacheReadTokens + lastPlanner.outputTokens;
+        const selected = new Set(settings.inlineStatusMetrics);
+        const isIcon = settings.inlineStatusStyle === 'icon';
+        const parts: string[] = [];
+
+        if (selected.has('tps') && snap.speed.latestTps !== null) {
+          parts.push(isIcon ? `🚀 速度 ${snap.speed.latestTps} t/s` : `速度 ${snap.speed.latestTps} t/s`);
+        }
+        if (selected.has('ttft') && snap.speed.latestTtftMs !== null) {
+          const s = (snap.speed.latestTtftMs / 1000).toFixed(2);
+          parts.push(isIcon ? `⏳ 首字 ${s}s` : `首字 ${s}s`);
+        }
+        if (selected.has('cache') && snap.tokens.cacheHitRate !== null) {
+          parts.push(isIcon ? `💾 缓存 ${snap.tokens.cacheHitRate}%` : `缓存 ${snap.tokens.cacheHitRate}%`);
+        }
+        if (selected.has('context')) {
+          parts.push(isIcon ? `📊 上下文 ${snap.context.usedPct}%` : `上下文 ${snap.context.usedPct}%`);
+        }
+        if (selected.has('turnTokens') && turnTotal > 0) {
+          parts.push(
+            isIcon
+              ? `📝 本条 ${formatCompactTokens(turnTotal)}`
+              : `本条 ${formatCompactTokens(turnTotal)}`,
+          );
         }
 
-        output = {
-          injectSteps: [
-            {
-              systemMessage: {
-                systemMessage: '',
-                metadata: {
-                  user_markdown: `\`${parts.join(' · ')}\``,
+        if (parts.length > 0) {
+          output = {
+            injectSteps: [
+              {
+                systemMessage: {
+                  systemMessage: '',
+                  metadata: {
+                    user_markdown: `> ${parts.join('  ｜  ')}`,
+                  },
                 },
               },
-            },
-          ],
-        };
+            ],
+          };
+        }
       }
     }
   } else if (event === 'PreToolUse') {
