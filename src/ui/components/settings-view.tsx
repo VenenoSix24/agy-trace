@@ -1,4 +1,4 @@
-import { ExternalLink, Minus, Plus, RefreshCw } from 'lucide-react';
+import { Copy, ExternalLink, Minus, Plus, RefreshCw } from 'lucide-react';
 import type {
   InlineStatusMetric,
   InlineStatusStyle,
@@ -13,6 +13,7 @@ interface SettingsViewProps {
   checkingUpdate: boolean;
   onUpdate: (patch: Partial<TraceSettings>) => void;
   onCheckUpdate: () => void;
+  onCopyUpdateCmd: () => void;
   onOpenRelease: (url: string) => void;
 }
 
@@ -125,6 +126,7 @@ export function SettingsView({
   checkingUpdate,
   onUpdate,
   onCheckUpdate,
+  onCopyUpdateCmd,
   onOpenRelease,
 }: SettingsViewProps) {
   const thresholdPct = ((settings.loopBreakerThreshold - 3) / (10 - 3)) * 100;
@@ -431,7 +433,7 @@ export function SettingsView({
 
         {updateInfo && (
           <div
-            className="px-3 py-2 rounded-lg text-[11px] flex items-center justify-between gap-2"
+            className="px-3 py-2 rounded-lg text-[11px] space-y-2"
             style={{
               background: updateInfo.hasUpdate
                 ? 'rgba(16, 185, 129, 0.12)'
@@ -439,22 +441,45 @@ export function SettingsView({
               color: updateInfo.hasUpdate ? '#10b981' : 'var(--fg-secondary)',
             }}
           >
-            <span className="truncate">
-              {updateInfo.error
-                ? updateInfo.error
-                : updateInfo.hasUpdate
-                  ? `发现新版本 v${updateInfo.latestVersion}`
-                  : `已是最新版本 v${updateInfo.currentVersion}`}
-            </span>
-            {updateInfo.hasUpdate && updateInfo.releaseUrl && (
-              <button
-                type="button"
-                onClick={() => onOpenRelease(updateInfo.releaseUrl)}
-                className="inline-flex items-center gap-1 font-medium shrink-0 cursor-pointer underline"
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate font-medium">
+                {updateInfo.error
+                  ? updateInfo.error
+                  : updateInfo.hasUpdate
+                    ? `发现新版本 v${updateInfo.latestVersion}`
+                    : `已是最新版本 v${updateInfo.currentVersion}`}
+              </span>
+              {updateInfo.hasUpdate && updateInfo.releaseUrl && (
+                <button
+                  type="button"
+                  onClick={() => onOpenRelease(updateInfo.releaseUrl)}
+                  className="inline-flex items-center gap-1 font-medium shrink-0 cursor-pointer underline"
+                >
+                  <span>发布页</span>
+                  <ExternalLink size={11} />
+                </button>
+              )}
+            </div>
+            {updateInfo.hasUpdate && (
+              <div
+                className="flex items-center justify-between gap-2 px-2 py-1 rounded-md font-mono text-[10px]"
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--line-subtle)',
+                  color: 'var(--fg-primary)',
+                }}
               >
-                <span>前往下载</span>
-                <ExternalLink size={11} />
-              </button>
+                <span className="truncate">npx agy-trace install</span>
+                <button
+                  type="button"
+                  onClick={onCopyUpdateCmd}
+                  className="inline-flex items-center gap-1 shrink-0 cursor-pointer hover:opacity-80"
+                  style={{ color: '#3b82f6' }}
+                >
+                  <Copy size={11} />
+                  <span>复制</span>
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -466,7 +491,7 @@ export function SettingsView({
           <div>
             <div>自动检查更新</div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-              仅在检查版本时访问 GitHub Releases
+              仅在检查版本时访问 npm / GitHub
             </div>
           </div>
           <ToggleSwitch

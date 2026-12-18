@@ -34,6 +34,7 @@ export function App() {
     refreshOverview,
     updateSettings,
     triggerCompact,
+    copyUpdateCommand,
     clearLoopAlert,
     checkUpdate,
     openExternalUrl,
@@ -124,6 +125,7 @@ export function App() {
           checkingUpdate={checkingUpdate}
           onUpdate={(patch) => void updateSettings(patch)}
           onCheckUpdate={() => void checkUpdate(true)}
+          onCopyUpdateCmd={() => void copyUpdateCommand()}
           onOpenRelease={(url) => void openExternalUrl(url)}
         />
       )}

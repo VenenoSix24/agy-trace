@@ -52,7 +52,7 @@ export function useTraceApp() {
   const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
-  const [version, setVersion] = useState('0.3.1');
+  const [version, setVersion] = useState('0.3.2');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -140,28 +140,47 @@ export function useTraceApp() {
     [callTool, flashNotice, refreshSnapshot],
   );
 
+  const copyText = useCallback(
+    async (text: string, okTip: string, fallbackTip: string) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        flashNotice(okTip);
+        return;
+      } catch {
+        // iframe 剪贴板受限时回退 execCommand
+      }
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        flashNotice(okTip);
+      } catch {
+        flashNotice(fallbackTip);
+      }
+    },
+    [flashNotice],
+  );
+
   const triggerCompact = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText('/compact');
-      flashNotice('已复制 /compact，请粘贴到输入框并选择压缩选项');
-      return;
-    } catch {
-      // iframe 剪贴板受限时回退 execCommand
-    }
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = '/compact';
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      flashNotice('已复制 /compact，请粘贴到输入框并选择压缩选项');
-    } catch {
-      flashNotice('请在输入框输入 /compact 并选择压缩选项');
-    }
-  }, [flashNotice]);
+    await copyText(
+      '/compact',
+      '已复制 /compact，请粘贴到输入框并选择压缩选项',
+      '请在输入框输入 /compact 并选择压缩选项',
+    );
+  }, [copyText]);
+
+  const copyUpdateCommand = useCallback(async () => {
+    await copyText(
+      'npx agy-trace install',
+      '已复制 npx agy-trace install，在终端运行即可更新',
+      '请在终端运行 npx agy-trace install 更新',
+    );
+  }, [copyText]);
 
   const checkUpdate = useCallback(
     async (manual = true) => {
@@ -205,7 +224,7 @@ export function useTraceApp() {
   }, [callTool, flashNotice, selectedSessionId, snapshot?.conversationId]);
 
   useEffect(() => {
-    const app = new App({ name: 'agy-trace', version: '0.3.1' }, {});
+    const app = new App({ name: 'agy-trace', version: '0.3.2' }, {});
     appRef.current = app;
 
     app.ontoolresult = (result) => {
@@ -303,6 +322,7 @@ export function useTraceApp() {
     refreshOverview,
     updateSettings,
     triggerCompact,
+    copyUpdateCommand,
     clearLoopAlert,
     checkUpdate,
     openExternalUrl,

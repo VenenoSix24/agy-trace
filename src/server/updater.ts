@@ -31,14 +31,14 @@ export function readPluginMeta(): PluginMeta {
         repository?: unknown;
       };
       return {
-        version: typeof parsed.version === 'string' ? parsed.version : '0.3.1',
+        version: typeof parsed.version === 'string' ? parsed.version : '0.3.2',
         repoSlug: parseRepoSlug(parsed.repository),
       };
     }
   } catch {
     // 使用默认值
   }
-  return { version: '0.3.1', repoSlug: '' };
+  return { version: '0.3.2', repoSlug: '' };
 }
 
 function compareSemver(a: string, b: string): number {
@@ -50,21 +50,55 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
+async function fetchLatestFromNpm(version: string): Promise<string | null> {
+  try {
+    const res = await fetch('https://registry.npmjs.org/agy-trace/latest', {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': `agy-trace/${version}`,
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { version?: string };
+    return typeof data.version === 'string' && data.version.trim() ? data.version.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const { version, repoSlug } = readPluginMeta();
   const checkedAtMs = Date.now();
+  const fallbackReleaseUrl = repoSlug
+    ? `https://github.com/${repoSlug}/releases`
+    : 'https://www.npmjs.com/package/agy-trace';
+
+  // 优先查 npm registry（无匿名限流），失败时回退 GitHub Releases
+  const npmLatest = await fetchLatestFromNpm(version);
+  if (npmLatest) {
+    return {
+      currentVersion: version,
+      latestVersion: npmLatest,
+      hasUpdate: compareSemver(npmLatest, version) > 0,
+      releaseUrl: repoSlug
+        ? `https://github.com/${repoSlug}/releases/tag/v${npmLatest}`
+        : fallbackReleaseUrl,
+      checkedAtMs,
+    };
+  }
+
   if (!repoSlug) {
     return {
       currentVersion: version,
       latestVersion: null,
       hasUpdate: false,
-      releaseUrl: '',
+      releaseUrl: fallbackReleaseUrl,
       checkedAtMs,
-      error: '尚未配置 GitHub 仓库地址（请在 plugin.json 的 repository 中填写）',
+      error: '无法连接 npm，请稍后重试',
     };
   }
 
-  const releaseUrl = `https://github.com/${repoSlug}/releases`;
   try {
     const res = await fetch(`https://api.github.com/repos/${repoSlug}/releases/latest`, {
       headers: {
@@ -78,7 +112,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
         currentVersion: version,
         latestVersion: version,
         hasUpdate: false,
-        releaseUrl,
+        releaseUrl: fallbackReleaseUrl,
         checkedAtMs,
       };
     }
@@ -87,7 +121,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
         currentVersion: version,
         latestVersion: null,
         hasUpdate: false,
-        releaseUrl,
+        releaseUrl: fallbackReleaseUrl,
         checkedAtMs,
         error: `检查失败（HTTP ${res.status}）`,
       };
@@ -98,7 +132,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
       currentVersion: version,
       latestVersion: latest,
       hasUpdate: compareSemver(latest, version) > 0,
-      releaseUrl: data.html_url || releaseUrl,
+      releaseUrl: data.html_url || fallbackReleaseUrl,
       checkedAtMs,
     };
   } catch {
@@ -106,9 +140,9 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
       currentVersion: version,
       latestVersion: null,
       hasUpdate: false,
-      releaseUrl,
+      releaseUrl: fallbackReleaseUrl,
       checkedAtMs,
-      error: '无法连接 GitHub，请稍后重试',
+      error: '无法连接更新源，请稍后重试',
     };
   }
 }
