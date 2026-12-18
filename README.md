@@ -35,14 +35,14 @@ Google Antigravity 桌面版零注入、纯本地状态追踪插件。
 ### 方式 1：NPX 一键安装（推荐）
 
 ```bash
-npx github:VenenoSix24/agy-trace install
+npx agy-trace install
 ```
 
 常用命令：
 
 ```bash
-npx github:VenenoSix24/agy-trace doctor      # 检查安装与运行环境
-npx github:VenenoSix24/agy-trace uninstall   # 一键卸载
+npx agy-trace doctor      # 检查安装与运行环境
+npx agy-trace uninstall   # 一键卸载
 ```
 
 ### 方式 2：让 Antigravity / AI Agent 自动安装
@@ -50,7 +50,7 @@ npx github:VenenoSix24/agy-trace uninstall   # 一键卸载
 将下面这段话发给 Antigravity 或其他 AI 即可：
 
 ```text
-请帮我安装 agy-trace 插件：执行 npx github:VenenoSix24/agy-trace install，安装完成后运行 npx github:VenenoSix24/agy-trace doctor 检查环境并反馈结果。
+请帮我安装 agy-trace 插件：执行 npx agy-trace install，安装完成后运行 npx agy-trace doctor 检查环境并反馈结果。
 ```
 
 ### 方式 3：从源码安装
