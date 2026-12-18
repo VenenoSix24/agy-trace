@@ -238,7 +238,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const overview = view === 'overview' ? buildOverviewSummary(appDataDir, dataDir, 'day') : null;
       return {
         content: [{ type: 'text', text: formatSummaryText(snapshot) }],
-        structuredContent: { view, snapshot, overview, settings, version: meta.version },
+        structuredContent: { view, snapshot, overview, settings, version: readPluginMeta().version },
       };
     }
 
@@ -286,7 +286,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const settings = loadSettings(dataDir);
       return {
         content: [{ type: 'text', text: 'ok' }],
-        structuredContent: { settings, version: meta.version },
+        structuredContent: { settings, version: readPluginMeta().version },
       };
     }
 

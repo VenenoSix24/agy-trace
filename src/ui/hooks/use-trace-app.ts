@@ -189,6 +189,7 @@ export function useTraceApp() {
         const res = await callTool<{ update?: UpdateCheckResult }>('check_update');
         if (res?.update) {
           setUpdateInfo(res.update);
+          if (res.update.currentVersion) setVersion(res.update.currentVersion);
           if (manual) {
             if (res.update.error) flashNotice(res.update.error);
             else if (res.update.hasUpdate) flashNotice(`发现新版本 v${res.update.latestVersion}`);
