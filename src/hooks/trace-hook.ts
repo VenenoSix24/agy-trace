@@ -128,13 +128,13 @@ export function handleHookEvent(
         const snap = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false);
         const parts: string[] = [snap.model];
         if (settings.inlineStatusStyle === 'icon') {
-          if (snap.speed.latestTps !== null) parts.push(`⚡ ${snap.speed.latestTps} t/s`);
+          if (snap.speed.latestTps !== null) parts.push(`⚡ 速度 ${snap.speed.latestTps} t/s`);
           if (snap.speed.latestTtftMs !== null) {
-            parts.push(`⏱ ${(snap.speed.latestTtftMs / 1000).toFixed(2)}s`);
+            parts.push(`⏱ 首字 ${(snap.speed.latestTtftMs / 1000).toFixed(2)}s`);
           }
-          if (snap.tokens.cacheHitRate !== null) parts.push(`♻ ${snap.tokens.cacheHitRate}%`);
-          parts.push(`◉ ${snap.context.usedPct}%`);
-          parts.push(`Σ ${formatCompactTokens(snap.tokens.total)}`);
+          if (snap.tokens.cacheHitRate !== null) parts.push(`♻ 缓存 ${snap.tokens.cacheHitRate}%`);
+          parts.push(`◉ 上下文 ${snap.context.usedPct}%`);
+          parts.push(`Σ 总计 ${formatCompactTokens(snap.tokens.total)}`);
         } else {
           if (snap.speed.latestTtftMs !== null) {
             parts.push(`首字 ${(snap.speed.latestTtftMs / 1000).toFixed(2)}s`);

@@ -71,8 +71,13 @@ export function App() {
 
       {notice && (
         <div
-          className="px-3 py-1.5 rounded-lg text-xs text-center"
-          style={{ background: 'var(--surface-info)', color: 'var(--accent-info)' }}
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full text-[11px] font-medium shadow-md"
+          style={{
+            background: 'var(--bg-card)',
+            color: 'var(--fg-primary)',
+            border: '1px solid var(--line-primary)',
+            boxShadow: 'var(--shadow-popover)',
+          }}
         >
           {notice}
         </div>

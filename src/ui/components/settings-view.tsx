@@ -18,7 +18,7 @@ const STYLE_OPTIONS: { id: InlineStatusStyle; label: string; preview: string }[]
   {
     id: 'icon',
     label: '图标版',
-    preview: 'Neon · ⚡ 64.5 t/s · ⏱ 0.82s · ♻ 86% · ◉ 42% · Σ 42.6k',
+    preview: 'Neon · ⚡ 速度 64.5 t/s · ⏱ 首字 0.82s · ♻ 缓存 86% · ◉ 上下文 42% · Σ 总计 42.6k',
   },
   {
     id: 'text',
@@ -26,6 +26,8 @@ const STYLE_OPTIONS: { id: InlineStatusStyle; label: string; preview: string }[]
     preview: 'Neon · 首字 0.82s · 64.5 t/s · 缓存 86% · 上下文 42% · 总 42.6k',
   },
 ];
+
+const THRESHOLD_TICKS = [3, 4, 5, 6, 7, 8, 9, 10];
 
 interface ToggleSwitchProps {
   checked: boolean;
@@ -173,6 +175,9 @@ export function SettingsView({ settings, onUpdate }: SettingsViewProps) {
           >
             {activeStyle.preview}
           </div>
+          <div className="text-[10px]" style={{ color: 'var(--fg-muted)' }}>
+            切换后对下一次新回复立即生效，不改动历史消息
+          </div>
         </div>
       </div>
 
@@ -202,13 +207,26 @@ export function SettingsView({ settings, onUpdate }: SettingsViewProps) {
               background: `linear-gradient(to right, var(--accent-info) 0%, var(--accent-info) ${thresholdPct}%, var(--bg-subtle) ${thresholdPct}%, var(--bg-subtle) 100%)`,
             }}
           />
-          <div
-            className="flex justify-between num text-[10px]"
-            style={{ color: 'var(--fg-muted)' }}
-          >
-            <span>3 次</span>
-            <span>5 次（默认）</span>
-            <span>10 次</span>
+          <div className="grid grid-cols-8 num text-[10px] pt-0.5">
+            {THRESHOLD_TICKS.map((n) => {
+              const isSelected = settings.loopBreakerThreshold === n;
+              const align =
+                n === 3 ? 'text-left' : n === 10 ? 'text-right' : 'text-center';
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => onUpdate({ loopBreakerThreshold: n })}
+                  className={`${align} cursor-pointer transition-colors`}
+                  style={{
+                    color: isSelected ? 'var(--accent-info)' : 'var(--fg-muted)',
+                    fontWeight: isSelected ? 600 : 400,
+                  }}
+                >
+                  {n}
+                </button>
+              );
+            })}
           </div>
         </div>
 

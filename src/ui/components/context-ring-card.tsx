@@ -127,15 +127,24 @@ export function ContextRingCard({
             type="button"
             onClick={onCompact}
             disabled={!canCompact}
-            className="w-full py-1.5 px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed hover:opacity-90"
             style={{
-              background: level === 'danger' ? 'var(--accent-danger)' : 'var(--bg-subtle)',
-              color: level === 'danger' ? '#ffffff' : 'var(--fg-primary)',
-              border: `1px solid ${level === 'warn' ? 'var(--accent-warn)' : 'var(--line-primary)'}`,
+              background:
+                level === 'danger'
+                  ? 'var(--accent-danger)'
+                  : level === 'warn'
+                    ? 'var(--surface-warn)'
+                    : 'var(--surface-info)',
+              color:
+                level === 'danger'
+                  ? '#ffffff'
+                  : level === 'warn'
+                    ? 'var(--accent-warn)'
+                    : 'var(--accent-info)',
             }}
           >
-            <Minimize2 size={13} />
-            <span>一键压缩 /compact</span>
+            <Minimize2 size={12} />
+            <span>压缩上下文</span>
           </button>
         </div>
       </div>

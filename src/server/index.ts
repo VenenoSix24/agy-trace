@@ -212,7 +212,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const view = args.view === 'overview' ? 'overview' : 'session';
       const metaMap = await fetchConversationMetaMap();
       const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, true, metaMap);
-      const overview = buildOverviewSummary(appDataDir, dataDir, 'day');
+      const overview = view === 'overview' ? buildOverviewSummary(appDataDir, dataDir, 'day') : null;
       return {
         content: [{ type: 'text', text: formatSummaryText(snapshot) }],
         structuredContent: { view, snapshot, overview, settings },

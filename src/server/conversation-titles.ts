@@ -30,7 +30,7 @@ export async function fetchConversationMetaMap(): Promise<Map<string, Conversati
           'x-antigravity-csrf-token': csrf,
         },
         body: JSON.stringify({ pageSize: 50, includeArchived: true }),
-        signal: AbortSignal.timeout(800),
+        signal: AbortSignal.timeout(250),
       },
     );
     if (!res.ok) return cachedMap;

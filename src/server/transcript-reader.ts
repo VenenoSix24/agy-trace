@@ -14,6 +14,23 @@ export interface TranscriptPlannerStep {
   hasToolCalls: boolean;
 }
 
+function cleanUserPrompt(raw: string): string {
+  // 剥离 Antigravity 包裹的 XML 包装标签与元数据块
+  let text = raw
+    .replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/gi, ' ')
+    .replace(/<USER_REQUEST>/gi, ' ')
+    .replace(/<\/USER_REQUEST>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // 跳过开头纯 URL，优先取后面的中文/自然语言描述
+  const withoutLeadingUrls = text.replace(/^(https?:\/\/\S+\s*)+/i, '').trim();
+  if (withoutLeadingUrls.length >= 6) {
+    text = withoutLeadingUrls;
+  }
+  return text.slice(0, 40);
+}
 export interface TranscriptData {
   plannerSteps: TranscriptPlannerStep[];
   userTurns: number;
@@ -89,7 +106,7 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
     if (type === 'USER_INPUT') {
       userTurns += 1;
       if (!firstUserPrompt && typeof step.content === 'string') {
-        firstUserPrompt = step.content.replace(/\s+/g, ' ').trim().slice(0, 48);
+        firstUserPrompt = cleanUserPrompt(step.content);
       }
       continue;
     }

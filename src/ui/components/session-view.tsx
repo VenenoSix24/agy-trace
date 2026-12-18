@@ -76,10 +76,7 @@ export function SessionView({
           className="px-1 flex items-center justify-between gap-2 text-[11px]"
           style={{ color: 'var(--fg-muted)' }}
         >
-          <span
-            className="px-2 py-0.5 rounded-md font-medium truncate"
-            style={{ background: 'var(--bg-subtle)', color: 'var(--fg-secondary)' }}
-          >
+          <span className="font-medium truncate" style={{ color: 'var(--fg-secondary)' }}>
             {snapshot.model}
           </span>
           <span className="num shrink-0">

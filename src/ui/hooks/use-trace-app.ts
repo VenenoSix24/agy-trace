@@ -170,23 +170,19 @@ export function useTraceApp() {
         const caps = app.getHostCapabilities() as Record<string, unknown> | undefined;
         setCanMessage(Boolean(caps?.message));
 
-        // 仅在宿主未推送初始 toolresult 时兜底拉取一次
-        await new Promise((r) => window.setTimeout(r, 120));
+        // 仅在宿主未推送初始 toolresult 时立即兜底拉取当前会话与配置（总览页按需加载）
         if (cancelled || receivedInitialRef.current) return;
 
-        const [snapRes, setRes, ovRes] = await Promise.all([
+        const [snapRes, setRes] = await Promise.all([
           app.callServerTool({ name: 'get_snapshot', arguments: {} }).catch(() => null),
           app.callServerTool({ name: 'get_settings', arguments: {} }).catch(() => null),
-          app.callServerTool({ name: 'get_overview', arguments: { range: 'day' } }).catch(() => null),
         ]);
         if (cancelled || receivedInitialRef.current) return;
 
         const s = (snapRes?.structuredContent as { snapshot?: SessionSnapshot } | undefined)?.snapshot;
         const cfg = (setRes?.structuredContent as { settings?: TraceSettings } | undefined)?.settings;
-        const ov = (ovRes?.structuredContent as { overview?: OverviewSummary } | undefined)?.overview;
         if (s) setSnapshot(s);
         if (cfg) setSettings(cfg);
-        if (ov) setOverview(ov);
         setLoading(false);
       })
       .catch(() => setLoading(false));
