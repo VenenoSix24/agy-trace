@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Minimize2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Minimize2 } from 'lucide-react';
 import type { ContextCategory } from '../../shared/types';
 import { formatTokens } from '../utils/format';
 
@@ -13,10 +13,10 @@ interface ContextRingCardProps {
   onCompact: () => void;
 }
 
-const RADIUS = 34;
+const RADIUS = 35;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/** 上下文窗口圆环进度与一键压缩卡片 */
+/** 上下文窗口渐变圆环进度与一键压缩卡片 */
 export function ContextRingCard({
   usedTokens,
   maxTokens,
@@ -26,56 +26,74 @@ export function ContextRingCard({
   canCompact,
   onCompact,
 }: ContextRingCardProps) {
-  const { strokeColor, badgeBg, badgeColor, statusText, offset } = useMemo(() => {
+  const [showCats, setShowCats] = useState(false);
+
+  const { gradStart, gradEnd, badgeBg, badgeColor, statusText, offset, remainPct } = useMemo(() => {
     const clamped = Math.max(0, Math.min(100, usedPct));
     const dashOffset = CIRCUMFERENCE * (1 - clamped / 100);
+    const remain = Math.max(0, Number((100 - clamped).toFixed(1)));
     if (level === 'danger') {
       return {
-        strokeColor: 'var(--accent-danger)',
+        gradStart: '#f87171',
+        gradEnd: '#dc2626',
         badgeBg: 'var(--surface-danger)',
         badgeColor: 'var(--accent-danger)',
         statusText: '建议压缩',
         offset: dashOffset,
+        remainPct: remain,
       };
     }
     if (level === 'warn') {
       return {
-        strokeColor: 'var(--accent-warn)',
+        gradStart: '#fbbf24',
+        gradEnd: '#d97706',
         badgeBg: 'var(--surface-warn)',
         badgeColor: 'var(--accent-warn)',
         statusText: '接近上限',
         offset: dashOffset,
+        remainPct: remain,
       };
     }
     return {
-      strokeColor: 'var(--accent-info)',
+      gradStart: '#38bdf8',
+      gradEnd: '#6366f1',
       badgeBg: 'var(--surface-info)',
       badgeColor: 'var(--accent-info)',
-      statusText: '正常',
+      statusText: '健康',
       offset: dashOffset,
+      remainPct: remain,
     };
   }, [level, usedPct]);
 
   return (
-    <div className="card p-3.5 space-y-3">
+    <div className="card p-4 space-y-3">
       <div className="flex items-center gap-4">
-        <div className="relative w-[84px] h-[84px] shrink-0">
-          <svg width="84" height="84" viewBox="0 0 84 84" className="-rotate-90">
+        <div
+          className="relative w-[88px] h-[88px] shrink-0"
+          title={`当前上下文已用 ${usedPct}%，剩余 ${remainPct}%`}
+        >
+          <svg width="88" height="88" viewBox="0 0 88 88" className="-rotate-90">
+            <defs>
+              <linearGradient id="ctxRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor={gradStart} />
+                <stop offset="100%" stopColor={gradEnd} />
+              </linearGradient>
+            </defs>
             <circle
-              cx="42"
-              cy="42"
+              cx="44"
+              cy="44"
               r={RADIUS}
               fill="none"
-              stroke="var(--line-primary)"
-              strokeWidth="7"
+              stroke="var(--bg-subtle)"
+              strokeWidth="7.5"
             />
             <circle
-              cx="42"
-              cy="42"
+              cx="44"
+              cy="44"
               r={RADIUS}
               fill="none"
-              stroke={strokeColor}
-              strokeWidth="7"
+              stroke="url(#ctxRingGrad)"
+              strokeWidth="7.5"
               strokeLinecap="round"
               strokeDasharray={CIRCUMFERENCE}
               strokeDashoffset={offset}
@@ -83,16 +101,16 @@ export function ContextRingCard({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="num text-[15px] font-semibold leading-none">{usedPct}%</span>
+            <span className="num text-[16px] font-semibold leading-none">{usedPct}%</span>
             <span className="text-[10px] mt-1" style={{ color: 'var(--fg-muted)' }}>
-              上下文
+              余 {remainPct}%
             </span>
           </div>
         </div>
 
         <div className="flex-1 min-w-0 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium">上下文窗口</span>
+            <span className="text-xs font-semibold">上下文空间</span>
             <span
               className="text-[11px] font-medium px-2 py-0.5 rounded-full"
               style={{ background: badgeBg, color: badgeColor }}
@@ -102,14 +120,14 @@ export function ContextRingCard({
           </div>
 
           <div className="num text-xs" style={{ color: 'var(--fg-secondary)' }}>
-            {formatTokens(usedTokens)} / {formatTokens(maxTokens)} tokens
+            {formatTokens(usedTokens)} / {formatTokens(maxTokens)}
           </div>
 
           <button
             type="button"
             onClick={onCompact}
             disabled={!canCompact}
-            className="w-full py-1.5 px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-1.5 px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
             style={{
               background: level === 'danger' ? 'var(--accent-danger)' : 'var(--bg-subtle)',
               color: level === 'danger' ? '#ffffff' : 'var(--fg-primary)',
@@ -123,19 +141,29 @@ export function ContextRingCard({
       </div>
 
       {categories.length > 0 && (
-        <div
-          className="pt-2.5 flex flex-wrap gap-1.5"
-          style={{ borderTop: '1px solid var(--line-subtle)' }}
-        >
-          {categories.slice(0, 6).map((cat) => (
-            <span
-              key={cat.label}
-              className="text-[11px] px-2 py-0.5 rounded-md num"
-              style={{ background: 'var(--bg-subtle)', color: 'var(--fg-secondary)' }}
-            >
-              {cat.label} {formatTokens(cat.tokens)}
-            </span>
-          ))}
+        <div className="pt-2" style={{ borderTop: '1px solid var(--line-subtle)' }}>
+          <button
+            type="button"
+            onClick={() => setShowCats((v) => !v)}
+            className="w-full flex items-center justify-between text-[11px] cursor-pointer"
+            style={{ color: 'var(--fg-muted)' }}
+          >
+            <span>上下文构成明细（{categories.length} 项）</span>
+            {showCats ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          </button>
+          {showCats && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {categories.slice(0, 8).map((cat) => (
+                <span
+                  key={cat.label}
+                  className="text-[11px] px-2 py-0.5 rounded-md num"
+                  style={{ background: 'var(--bg-subtle)', color: 'var(--fg-secondary)' }}
+                >
+                  {cat.label} {formatTokens(cat.tokens)}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -9,22 +9,22 @@ interface OverviewViewProps {
 }
 
 const RANGE_OPTIONS: { id: TimeRange; label: string }[] = [
-  { id: 'all', label: '总计' },
   { id: 'day', label: '今日' },
   { id: 'week', label: '本周' },
   { id: 'month', label: '本月' },
+  { id: 'all', label: '总计' },
 ];
 
 const MODEL_COLORS = ['#38bdf8', '#818cf8', '#4ade80', '#fbbf24', '#f472b6', '#2dd4bf'];
 
-/** 跨会话用量总览页（支持总计 / 今日 / 本周 / 本月筛选） */
+/** 跨会话用量总览页（今日 / 本周 / 本月 / 总计） */
 export function OverviewView({ overview, range, onChangeRange }: OverviewViewProps) {
   return (
     <div className="space-y-3">
       {/* 时间筛选栏 */}
       <div className="flex items-center justify-between gap-2">
         <div
-          className="inline-flex p-0.5 rounded-lg gap-0.5"
+          className="inline-flex p-0.5 rounded-xl gap-0.5"
           style={{ background: 'var(--bg-subtle)', border: '1px solid var(--line-primary)' }}
         >
           {RANGE_OPTIONS.map((opt) => {
@@ -34,7 +34,7 @@ export function OverviewView({ overview, range, onChangeRange }: OverviewViewPro
                 key={opt.id}
                 type="button"
                 onClick={() => onChangeRange(opt.id)}
-                className="px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors"
+                className="px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
                 style={{
                   background: active ? 'var(--bg-card)' : 'transparent',
                   color: active ? 'var(--fg-primary)' : 'var(--fg-muted)',
@@ -47,7 +47,7 @@ export function OverviewView({ overview, range, onChangeRange }: OverviewViewPro
         </div>
         {overview && (
           <span className="num text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            {overview.sessionCount} 会话 · {overview.requestCount} 次调用
+            {overview.sessionCount} 对话 · {overview.requestCount} 次
           </span>
         )}
       </div>
@@ -62,23 +62,29 @@ export function OverviewView({ overview, range, onChangeRange }: OverviewViewPro
 
           {/* 速度概览 */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="card p-2.5">
+            <div className="card p-3" title="当前时间区间内平均纯流式输出速度">
               <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-                平均 TPS
+                平均速度
               </div>
               <div className="num text-[15px] font-semibold mt-1">
                 {formatTps(overview.speed.avgTps)}
+                <span className="text-[10px] font-normal ml-0.5" style={{ color: 'var(--fg-muted)' }}>
+                  t/s
+                </span>
               </div>
             </div>
-            <div className="card p-2.5">
+            <div className="card p-3" title="当前时间区间内单次最高输出速度">
               <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-                峰值 TPS
+                峰值速度
               </div>
               <div className="num text-[15px] font-semibold mt-1">
                 {formatTps(overview.speed.peakTps)}
+                <span className="text-[10px] font-normal ml-0.5" style={{ color: 'var(--fg-muted)' }}>
+                  t/s
+                </span>
               </div>
             </div>
-            <div className="card p-2.5">
+            <div className="card p-3" title="当前时间区间内平均首字延迟">
               <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
                 平均首字
               </div>
@@ -123,7 +129,7 @@ export function OverviewView({ overview, range, onChangeRange }: OverviewViewPro
                     >
                       <span>{m.requests} 次调用</span>
                       <span>
-                        缓存 {formatPct(m.cacheHitRate)} · TPS {formatTps(m.avgTps)}
+                        缓存 {formatPct(m.cacheHitRate)} · {formatTps(m.avgTps)} t/s
                       </span>
                     </div>
                   </div>
@@ -135,7 +141,7 @@ export function OverviewView({ overview, range, onChangeRange }: OverviewViewPro
           {/* 全局工具耗时榜 */}
           {overview.tools.length > 0 && (
             <div className="card p-3.5 space-y-2">
-              <div className="text-xs font-medium">全局工具耗时与失败率</div>
+              <div className="text-xs font-medium">工具耗时与失败率</div>
               <div className="divide-y" style={{ borderColor: 'var(--line-subtle)' }}>
                 {overview.tools.map((t) => {
                   const failRate = t.calls > 0 ? ((t.failures / t.calls) * 100).toFixed(1) : '0.0';

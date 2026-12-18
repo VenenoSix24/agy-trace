@@ -17,6 +17,7 @@ export interface TranscriptPlannerStep {
 export interface TranscriptData {
   plannerSteps: TranscriptPlannerStep[];
   userTurns: number;
+  firstUserPrompt: string;
   toolCounts: Map<string, number>;
   lastUpdatedMs: number;
 }
@@ -81,11 +82,15 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
   const plannerSteps: TranscriptPlannerStep[] = [];
   const toolCounts = new Map<string, number>();
   let userTurns = 0;
+  let firstUserPrompt = '';
 
   for (const step of rawSteps) {
     const type = String(step.type || '');
     if (type === 'USER_INPUT') {
       userTurns += 1;
+      if (!firstUserPrompt && typeof step.content === 'string') {
+        firstUserPrompt = step.content.replace(/\s+/g, ' ').trim().slice(0, 48);
+      }
       continue;
     }
     if (type !== 'PLANNER_RESPONSE') continue;
@@ -117,6 +122,7 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
   const data: TranscriptData = {
     plannerSteps,
     userTurns,
+    firstUserPrompt,
     toolCounts,
     lastUpdatedMs: mtimeMs,
   };

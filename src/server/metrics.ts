@@ -17,6 +17,7 @@ import { formatCompactTokens } from '../shared/format.js';
 import { readConversationDb, type DecodedGeneration } from './db-reader.js';
 import { readTranscript, type TranscriptData } from './transcript-reader.js';
 import { loadHookStore, type ToolRecord } from './state-store.js';
+import type { ConversationMeta } from './conversation-titles.js';
 
 // 聚合单会话实时快照与跨会话用量总览
 
@@ -343,18 +344,37 @@ function aggregateSpeed(turns: TurnStat[]) {
   };
 }
 
+function resolveSessionTitle(
+  id: string,
+  metaMap?: Map<string, ConversationMeta>,
+  transcript?: TranscriptData | null,
+): string {
+  const fromApi = metaMap?.get(id)?.title;
+  if (fromApi) return fromApi;
+  if (transcript?.firstUserPrompt) return transcript.firstUserPrompt;
+  return id ? `会话 ${id.slice(0, 8)}` : '未检测到会话';
+}
+
 function buildAvailableSessions(
   appDataDir: string,
   discovered: DiscoveredSession[],
+  metaMap?: Map<string, ConversationMeta>,
 ): SessionSummaryItem[] {
-  return discovered.slice(0, 12).map((item) => {
+  return discovered.slice(0, 15).map((item) => {
     const loaded = loadSessionTurns(appDataDir, item.id, item.updatedAtMs);
     const totalTokens = loaded.turns.reduce(
       (sum, t) => sum + t.inputTokens + t.cacheReadTokens + t.outputTokens,
       0,
     );
     const model = loaded.turns[loaded.turns.length - 1]?.model || 'Unknown';
-    return { id: item.id, updatedAtMs: item.updatedAtMs, model, totalTokens };
+    return {
+      id: item.id,
+      title: resolveSessionTitle(item.id, metaMap, loaded.transcript),
+      updatedAtMs: item.updatedAtMs,
+      model,
+      totalTokens,
+      isRunning: Boolean(metaMap?.get(item.id)?.isRunning),
+    };
   });
 }
 
@@ -365,6 +385,7 @@ export function buildSessionSnapshot(
   settings: TraceSettings,
   requestedConversationId?: string,
   includeSessionList = true,
+  metaMap?: Map<string, ConversationMeta>,
 ): SessionSnapshot {
   const hookStore = loadHookStore(dataDir);
   const discovered = includeSessionList ? discoverSessions(appDataDir, 20) : [];
@@ -374,7 +395,11 @@ export function buildSessionSnapshot(
       ? requestedConversationId
       : '';
   if (!targetId) {
-    targetId = discovered[0]?.id || hookStore.lastConversationId || '';
+    // 优先跟随当前正在运行的对话，其次最近活跃对话
+    const runningId = metaMap
+      ? discovered.find((d) => metaMap.get(d.id)?.isRunning)?.id
+      : undefined;
+    targetId = runningId || discovered[0]?.id || hookStore.lastConversationId || '';
   }
 
   const hookState = targetId ? hookStore.conversations[targetId] : undefined;
@@ -422,11 +447,17 @@ export function buildSessionSnapshot(
 
   return {
     conversationId: targetId,
+    conversationTitle: resolveSessionTitle(targetId, metaMap, transcript),
     model,
     dataSource: loaded.dataSource,
     updatedAtMs: fallbackUpdatedMs,
     live: {
-      phase: hookState?.phase || 'idle',
+      phase:
+        hookState?.phase && hookState.phase !== 'idle'
+          ? hookState.phase
+          : metaMap?.get(targetId)?.isRunning
+            ? 'model'
+            : 'idle',
       activeTool: hookState?.activeTool,
       startedAtMs: hookState?.startedAtMs,
       invocationCount: hookState?.invocationCount || turns.length,
@@ -449,7 +480,7 @@ export function buildSessionSnapshot(
     events,
     loopAlert,
     tools: toToolStats(hookState?.tools || {}, transcript?.toolCounts).slice(0, 10),
-    availableSessions: includeSessionList ? buildAvailableSessions(appDataDir, discovered) : [],
+    availableSessions: includeSessionList ? buildAvailableSessions(appDataDir, discovered, metaMap) : [],
   };
 }
 

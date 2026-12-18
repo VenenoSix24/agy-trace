@@ -43,7 +43,7 @@ export function useTraceApp() {
   const [canMessage, setCanMessage] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('session');
   const [selectedSessionId, setSelectedSessionId] = useState('');
-  const [range, setRange] = useState<TimeRange>('all');
+  const [range, setRange] = useState<TimeRange>('day');
 
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
@@ -177,7 +177,7 @@ export function useTraceApp() {
         const [snapRes, setRes, ovRes] = await Promise.all([
           app.callServerTool({ name: 'get_snapshot', arguments: {} }).catch(() => null),
           app.callServerTool({ name: 'get_settings', arguments: {} }).catch(() => null),
-          app.callServerTool({ name: 'get_overview', arguments: { range: 'all' } }).catch(() => null),
+          app.callServerTool({ name: 'get_overview', arguments: { range: 'day' } }).catch(() => null),
         ]);
         if (cancelled || receivedInitialRef.current) return;
 

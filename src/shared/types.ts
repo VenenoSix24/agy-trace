@@ -1,7 +1,10 @@
 export type TimeRange = 'all' | 'day' | 'week' | 'month';
 
+export type InlineStatusStyle = 'icon' | 'text';
+
 export interface TraceSettings {
   inlineStatusEnabled: boolean;
+  inlineStatusStyle: InlineStatusStyle;
   loopBreakerThreshold: number;
   loopBreakerInjectHint: boolean;
   contextWarnPct: number;
@@ -11,6 +14,7 @@ export interface TraceSettings {
 
 export const DEFAULT_SETTINGS: TraceSettings = {
   inlineStatusEnabled: false,
+  inlineStatusStyle: 'icon',
   loopBreakerThreshold: 5,
   loopBreakerInjectHint: false,
   contextWarnPct: 70,
@@ -57,9 +61,11 @@ export interface TurnStat {
 
 export interface SessionSummaryItem {
   id: string;
+  title: string;
   updatedAtMs: number;
   model: string;
   totalTokens: number;
+  isRunning: boolean;
 }
 
 export interface LoopAlertState {
@@ -84,6 +90,7 @@ export interface TokenBreakdown {
 
 export interface SessionSnapshot {
   conversationId: string;
+  conversationTitle: string;
   model: string;
   dataSource: 'db' | 'transcript' | 'empty';
   updatedAtMs: number;

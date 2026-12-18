@@ -19,6 +19,7 @@ import {
   saveSettings,
 } from './state-store.js';
 import { buildOverviewSummary, buildSessionSnapshot } from './metrics.js';
+import { fetchConversationMetaMap } from './conversation-titles.js';
 
 // Agy Trace MCP App 服务端（纯本地只读，零外部网络请求）
 
@@ -176,6 +177,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
           type: 'object',
           properties: {
             inlineStatusEnabled: { type: 'boolean' },
+            inlineStatusStyle: { type: 'string', enum: ['icon', 'text'] },
             loopBreakerThreshold: { type: 'integer', minimum: 3, maximum: 10 },
             loopBreakerInjectHint: { type: 'boolean' },
             contextWarnPct: { type: 'integer', minimum: 40, maximum: 90 },
@@ -208,8 +210,9 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const settings = loadSettings(dataDir);
       const convId = typeof args.conversationId === 'string' ? args.conversationId : undefined;
       const view = args.view === 'overview' ? 'overview' : 'session';
-      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId);
-      const overview = buildOverviewSummary(appDataDir, dataDir, 'all');
+      const metaMap = await fetchConversationMetaMap();
+      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, true, metaMap);
+      const overview = buildOverviewSummary(appDataDir, dataDir, 'day');
       return {
         content: [{ type: 'text', text: formatSummaryText(snapshot) }],
         structuredContent: { view, snapshot, overview, settings },
@@ -219,7 +222,8 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     if (name === 'get_snapshot') {
       const settings = loadSettings(dataDir);
       const convId = typeof args.conversationId === 'string' ? args.conversationId : undefined;
-      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId);
+      const metaMap = await fetchConversationMetaMap();
+      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, true, metaMap);
       return {
         content: [{ type: 'text', text: 'ok' }],
         structuredContent: { snapshot },
@@ -269,7 +273,15 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
         saveHookStore(dataDir, store);
       }
       const settings = loadSettings(dataDir);
-      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, target || undefined);
+      const metaMap = await fetchConversationMetaMap();
+      const snapshot = buildSessionSnapshot(
+        appDataDir,
+        dataDir,
+        settings,
+        target || undefined,
+        true,
+        metaMap,
+      );
       return {
         content: [{ type: 'text', text: 'ok' }],
         structuredContent: { snapshot },

@@ -1,22 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  --bg-page: var(--color-background-primary, #f8fafc);
+  --bg-page: var(--color-background-primary, #f6f8fb);
   --bg-card: var(--color-background-secondary, #ffffff);
-  --bg-subtle: var(--color-background-tertiary, #f1f5f9);
+  --bg-subtle: var(--color-background-tertiary, #eef2f6);
   --fg-primary: var(--color-text-primary, #0f172a);
   --fg-secondary: var(--color-text-secondary, #475569);
   --fg-muted: var(--color-text-tertiary, #64748b);
   --line-primary: var(--color-border-primary, #e2e8f0);
-  --line-subtle: var(--color-border-secondary, #eef2f6);
+  --line-subtle: var(--color-border-secondary, #edf2f7);
   --accent-info: var(--color-text-info, #2563eb);
   --accent-success: var(--color-text-success, #16a34a);
   --accent-warn: var(--color-text-warning, #d97706);
   --accent-danger: var(--color-text-danger, #dc2626);
   --surface-warn: var(--color-background-warning, rgba(217, 119, 6, 0.12));
   --surface-danger: var(--color-background-danger, rgba(220, 38, 38, 0.12));
-  --surface-info: var(--color-background-info, rgba(37, 99, 235, 0.12));
+  --surface-info: var(--color-background-info, rgba(37, 99, 235, 0.11));
   --surface-success: var(--color-background-success, rgba(22, 163, 74, 0.12));
+  --shadow-popover: 0 12px 32px -8px rgba(15, 23, 42, 0.16);
 }
 
 html[data-theme="dark"] {
@@ -27,7 +28,7 @@ html[data-theme="dark"] {
   --fg-secondary: var(--color-text-secondary, #cbd5e1);
   --fg-muted: var(--color-text-tertiary, #94a3b8);
   --line-primary: var(--color-border-primary, #1f2937);
-  --line-subtle: var(--color-border-secondary, #1e293b);
+  --line-subtle: var(--color-border-secondary, #1a2333);
   --accent-info: var(--color-text-info, #38bdf8);
   --accent-success: var(--color-text-success, #4ade80);
   --accent-warn: var(--color-text-warning, #fbbf24);
@@ -36,6 +37,7 @@ html[data-theme="dark"] {
   --surface-danger: var(--color-background-danger, rgba(248, 113, 113, 0.16));
   --surface-info: var(--color-background-info, rgba(56, 189, 248, 0.14));
   --surface-success: var(--color-background-success, rgba(74, 222, 128, 0.14));
+  --shadow-popover: 0 14px 36px -8px rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -61,9 +63,54 @@ body {
 .card {
   background: var(--bg-card);
   border: 1px solid var(--line-primary);
-  border-radius: 12px;
+  border-radius: 14px;
 }
 
 .ring-progress {
-  transition: stroke-dashoffset 0.35s ease, stroke 0.25s ease;
+  transition: stroke-dashoffset 0.4s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.25s ease;
+}
+
+/* 现代自定义滑块 */
+.modern-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+
+.modern-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 2.5px solid var(--accent-info);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  transition: transform 0.15s ease;
+}
+
+.modern-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.modern-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 2.5px solid var(--accent-info);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.dot-pulse {
+  animation: pulse-soft 1.6s ease-in-out infinite;
 }

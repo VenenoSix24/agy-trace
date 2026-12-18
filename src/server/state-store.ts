@@ -84,11 +84,16 @@ export function clampSettings(raw: Partial<TraceSettings>): TraceSettings {
     ? Math.max(safeWarn + 5, Math.min(98, Math.round(dangerPct)))
     : Math.max(safeWarn + 5, DEFAULT_SETTINGS.contextDangerPct);
 
+  const rawStyle = raw.inlineStatusStyle;
   return {
     inlineStatusEnabled:
       typeof raw.inlineStatusEnabled === 'boolean'
         ? raw.inlineStatusEnabled
         : DEFAULT_SETTINGS.inlineStatusEnabled,
+    inlineStatusStyle:
+      rawStyle === 'text' || rawStyle === 'icon'
+        ? rawStyle
+        : DEFAULT_SETTINGS.inlineStatusStyle,
     loopBreakerThreshold:
       Number.isInteger(threshold) && threshold >= 3 && threshold <= 10
         ? threshold
