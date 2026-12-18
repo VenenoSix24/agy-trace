@@ -1,0 +1,102 @@
+import { Activity, BarChart3, Settings } from 'lucide-react';
+import { useTraceApp, type ActiveTab } from './hooks/use-trace-app';
+import { SessionView } from './components/session-view';
+import { OverviewView } from './components/overview-view';
+import { SettingsView } from './components/settings-view';
+
+const TABS: { id: ActiveTab; label: string; Icon: typeof Activity }[] = [
+  { id: 'session', label: '当前会话', Icon: Activity },
+  { id: 'overview', label: '用量总览', Icon: BarChart3 },
+  { id: 'settings', label: '设置', Icon: Settings },
+];
+
+export function App() {
+  const {
+    canMessage,
+    activeTab,
+    setActiveTab,
+    selectedSessionId,
+    handleSelectSession,
+    range,
+    handleSelectRange,
+    snapshot,
+    overview,
+    settings,
+    loading,
+    notice,
+    refreshSnapshot,
+    refreshOverview,
+    updateSettings,
+    triggerCompact,
+    clearLoopAlert,
+  } = useTraceApp();
+
+  const handleTabChange = (next: ActiveTab) => {
+    setActiveTab(next);
+    if (next === 'overview') void refreshOverview();
+    if (next === 'session') void refreshSnapshot();
+  };
+
+  return (
+    <div className="min-h-screen p-3 max-w-2xl mx-auto space-y-3">
+      {/* 顶部导航栏 */}
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm font-semibold tracking-tight">Agy Trace</span>
+        </div>
+        <nav
+          className="inline-flex p-0.5 rounded-lg gap-0.5"
+          style={{ background: 'var(--bg-subtle)', border: '1px solid var(--line-primary)' }}
+        >
+          {TABS.map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleTabChange(id)}
+                className="px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                style={{
+                  background: active ? 'var(--bg-card)' : 'transparent',
+                  color: active ? 'var(--fg-primary)' : 'var(--fg-muted)',
+                }}
+              >
+                <Icon size={13} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      {notice && (
+        <div
+          className="px-3 py-1.5 rounded-lg text-xs text-center"
+          style={{ background: 'var(--surface-info)', color: 'var(--accent-info)' }}
+        >
+          {notice}
+        </div>
+      )}
+
+      {loading && !snapshot ? (
+        <div className="card p-6 text-center text-xs" style={{ color: 'var(--fg-muted)' }}>
+          正在读取本地会话数据…
+        </div>
+      ) : activeTab === 'session' && snapshot ? (
+        <SessionView
+          snapshot={snapshot}
+          selectedSessionId={selectedSessionId}
+          canCompact={canMessage}
+          onSelectSession={handleSelectSession}
+          onRefresh={() => void refreshSnapshot()}
+          onCompact={() => void triggerCompact()}
+          onClearLoopAlert={() => void clearLoopAlert()}
+        />
+      ) : activeTab === 'overview' ? (
+        <OverviewView overview={overview} range={range} onChangeRange={handleSelectRange} />
+      ) : (
+        <SettingsView settings={settings} onUpdate={(patch) => void updateSettings(patch)} />
+      )}
+    </div>
+  );
+}

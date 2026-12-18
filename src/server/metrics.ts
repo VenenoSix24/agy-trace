@@ -1,0 +1,535 @@
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import type {
+  ContextCategory,
+  ModelUsageRow,
+  NodeEvent,
+  OverviewSummary,
+  SessionSnapshot,
+  SessionSummaryItem,
+  TimeRange,
+  TokenBreakdown,
+  ToolStat,
+  TraceSettings,
+  TurnStat,
+} from '../shared/types.js';
+import { formatCompactTokens } from '../shared/format.js';
+import { readConversationDb, type DecodedGeneration } from './db-reader.js';
+import { readTranscript, type TranscriptData } from './transcript-reader.js';
+import { loadHookStore, type ToolRecord } from './state-store.js';
+
+// 聚合单会话实时快照与跨会话用量总览
+
+const VALID_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+
+export function inferContextMaxTokens(modelName: string): number {
+  const lower = modelName.toLowerCase();
+  if (lower.includes('claude')) return 200_000;
+  if (lower.includes('gpt')) return 128_000;
+  return 1_000_000;
+}
+
+export function computeCacheHitRate(inputTokens: number, cacheReadTokens: number): number | null {
+  const totalInput = inputTokens + cacheReadTokens;
+  if (totalInput <= 0) return null;
+  return Number(((cacheReadTokens / totalInput) * 100).toFixed(1));
+}
+
+export function computeTps(outputTokens: number, streamingMs: number | null): number | null {
+  // 过滤极短缓冲一次性吐字，避免峰值 TPS 失真
+  if (!outputTokens || outputTokens < 20 || !streamingMs || streamingMs < 300) return null;
+  return Number(((outputTokens * 1000) / streamingMs).toFixed(1));
+}
+
+function toToolStats(records: Record<string, ToolRecord>, fallbackCounts?: Map<string, number>): ToolStat[] {
+  const merged = new Map<string, ToolStat>();
+  for (const [name, rec] of Object.entries(records)) {
+    if (rec.calls <= 0) continue;
+    merged.set(name, {
+      name,
+      calls: rec.calls,
+      failures: rec.failures,
+      avgDurationMs: Math.round(rec.totalDurationMs / rec.calls),
+      maxDurationMs: Math.round(rec.maxDurationMs),
+    });
+  }
+  if (fallbackCounts) {
+    for (const [name, calls] of fallbackCounts.entries()) {
+      if (!merged.has(name) && calls > 0) {
+        merged.set(name, { name, calls, failures: 0, avgDurationMs: 0, maxDurationMs: 0 });
+      }
+    }
+  }
+  return Array.from(merged.values()).sort(
+    (a, b) => b.avgDurationMs - a.avgDurationMs || b.calls - a.calls,
+  );
+}
+
+interface DiscoveredSession {
+  id: string;
+  updatedAtMs: number;
+}
+
+export function discoverSessions(appDataDir: string, limit = 60): DiscoveredSession[] {
+  const found = new Map<string, number>();
+
+  const convDir = join(appDataDir, 'conversations');
+  if (existsSync(convDir)) {
+    try {
+      for (const name of readdirSync(convDir)) {
+        if (!name.endsWith('.db')) continue;
+        const id = name.slice(0, -3);
+        if (!VALID_ID_RE.test(id)) continue;
+        try {
+          const dbMtime = statSync(join(convDir, name)).mtimeMs;
+          let walMtime = 0;
+          try {
+            walMtime = statSync(join(convDir, `${name}-wal`)).mtimeMs;
+          } catch {
+            // 无 wal 文件
+          }
+          found.set(id, Math.max(found.get(id) || 0, dbMtime, walMtime));
+        } catch {
+          // 跳过不可读文件
+        }
+      }
+    } catch {
+      // 跳过不可读目录
+    }
+  }
+
+  const brainDir = join(appDataDir, 'brain');
+  if (existsSync(brainDir)) {
+    try {
+      for (const id of readdirSync(brainDir)) {
+        if (!VALID_ID_RE.test(id)) continue;
+        const tPath = join(brainDir, id, '.system_generated', 'logs', 'transcript.jsonl');
+        if (!existsSync(tPath)) continue;
+        try {
+          const mtime = statSync(tPath).mtimeMs;
+          found.set(id, Math.max(found.get(id) || 0, mtime));
+        } catch {
+          // 跳过不可读文件
+        }
+      }
+    } catch {
+      // 跳过不可读目录
+    }
+  }
+
+  return Array.from(found.entries())
+    .map(([id, updatedAtMs]) => ({ id, updatedAtMs }))
+    .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+    .slice(0, limit);
+}
+
+export function detectNodeEvents(turns: TurnStat[]): NodeEvent[] {
+  const events: NodeEvent[] = [];
+  for (let i = 1; i < turns.length; i++) {
+    const prev = turns[i - 1];
+    const curr = turns[i];
+    const prevPrompt = prev.inputTokens + prev.cacheReadTokens;
+    const currPrompt = curr.inputTokens + curr.cacheReadTokens;
+
+    if (prevPrompt >= 20_000 && currPrompt > 0 && currPrompt < prevPrompt * 0.65) {
+      events.push({
+        type: 'compaction',
+        turn: curr.turnIndex,
+        timestampMs: curr.timestampMs,
+        summary: `第 ${curr.turnIndex} 步 · 上下文已压缩`,
+        detail: `${formatCompactTokens(prevPrompt)} → ${formatCompactTokens(currPrompt)}`,
+      });
+      continue;
+    }
+
+    if (
+      prev.cacheHitRate !== null &&
+      curr.cacheHitRate !== null &&
+      prev.cacheHitRate >= 60 &&
+      prev.cacheHitRate - curr.cacheHitRate >= 35
+    ) {
+      events.push({
+        type: 'cache_drop',
+        turn: curr.turnIndex,
+        timestampMs: curr.timestampMs,
+        summary: `第 ${curr.turnIndex} 步 · 缓存命中骤降`,
+        detail: `${prev.cacheHitRate.toFixed(0)}% → ${curr.cacheHitRate.toFixed(0)}%`,
+      });
+    }
+  }
+  return events.reverse().slice(0, 12);
+}
+
+function buildTurnsFromDb(gens: DecodedGeneration[], fallbackTimeMs: number): TurnStat[] {
+  return gens
+    .filter((g) => g.inputTokens > 0 || g.cacheReadTokens > 0 || g.outputTokens > 0)
+    .map((g, i) => {
+      const durationMs =
+        g.ttftMs !== null && g.streamingMs !== null
+          ? Math.round(g.ttftMs + g.streamingMs)
+          : g.streamingMs !== null
+            ? Math.round(g.streamingMs)
+            : null;
+      const thinking = g.thinkingTokens;
+      const response =
+        g.responseTokens > 0
+          ? g.responseTokens
+          : thinking > 0
+            ? Math.max(0, g.outputTokens - thinking)
+            : 0;
+      return {
+        turnIndex: i + 1,
+        model: g.modelName || 'Unknown',
+        timestampMs: g.timestampMs || fallbackTimeMs,
+        inputTokens: g.inputTokens,
+        cacheReadTokens: g.cacheReadTokens,
+        outputTokens: g.outputTokens,
+        thinkingTokens: thinking,
+        responseTokens: response,
+        cacheHitRate: computeCacheHitRate(g.inputTokens, g.cacheReadTokens),
+        ttftMs: g.ttftMs !== null ? Math.round(g.ttftMs) : null,
+        streamingMs: g.streamingMs !== null ? Math.round(g.streamingMs) : null,
+        durationMs,
+        tps: computeTps(g.outputTokens, g.streamingMs),
+      };
+    });
+}
+
+function buildTurnsFromTranscript(tr: TranscriptData): TurnStat[] {
+  return tr.plannerSteps.map((s, i) => ({
+    turnIndex: i + 1,
+    model: s.model || 'Unknown',
+    timestampMs: s.createdAtMs,
+    inputTokens: s.inputTokens,
+    cacheReadTokens: s.cacheReadTokens,
+    outputTokens: s.outputTokens,
+    thinkingTokens: 0,
+    responseTokens: 0,
+    cacheHitRate: computeCacheHitRate(s.inputTokens, s.cacheReadTokens),
+    ttftMs: null,
+    streamingMs: null,
+    durationMs: null,
+    tps: null,
+  }));
+}
+
+interface LoadedSessionTurns {
+  dataSource: SessionSnapshot['dataSource'];
+  turns: TurnStat[];
+  transcript: TranscriptData | null;
+  contextUsed: number;
+  contextMax: number;
+  contextCategories: ContextCategory[];
+}
+
+function loadSessionTurns(
+  appDataDir: string,
+  conversationId: string,
+  fallbackUpdatedMs: number,
+): LoadedSessionTurns {
+  const db = conversationId ? readConversationDb(appDataDir, conversationId) : null;
+  const transcript = conversationId ? readTranscript(appDataDir, conversationId) : null;
+
+  if (db && db.generations.length > 0) {
+    const turns = buildTurnsFromDb(db.generations, fallbackUpdatedMs);
+    const lastCtxGen = [...db.generations].reverse().find((g) => g.context && g.context.maxTokens > 0);
+    if (lastCtxGen?.context) {
+      return {
+        dataSource: 'db',
+        turns,
+        transcript,
+        contextUsed: lastCtxGen.context.usedTokens,
+        contextMax: lastCtxGen.context.maxTokens,
+        contextCategories: lastCtxGen.context.categories,
+      };
+    }
+    const last = turns[turns.length - 1];
+    return {
+      dataSource: 'db',
+      turns,
+      transcript,
+      contextUsed: last ? last.inputTokens + last.cacheReadTokens : 0,
+      contextMax: last ? inferContextMaxTokens(last.model) : 1_000_000,
+      contextCategories: [],
+    };
+  }
+
+  if (transcript && transcript.plannerSteps.length > 0) {
+    const turns = buildTurnsFromTranscript(transcript);
+    const last = turns[turns.length - 1];
+    return {
+      dataSource: 'transcript',
+      turns,
+      transcript,
+      contextUsed: last.inputTokens + last.cacheReadTokens,
+      contextMax: inferContextMaxTokens(last.model),
+      contextCategories: [],
+    };
+  }
+
+  return {
+    dataSource: 'empty',
+    turns: [],
+    transcript,
+    contextUsed: 0,
+    contextMax: 1_000_000,
+    contextCategories: [],
+  };
+}
+
+function aggregateTokens(turns: TurnStat[]): TokenBreakdown {
+  let freshInput = 0;
+  let cacheRead = 0;
+  let totalOutput = 0;
+  let thinking = 0;
+  let response = 0;
+  let hasThinkingSplit = false;
+
+  for (const t of turns) {
+    freshInput += t.inputTokens;
+    cacheRead += t.cacheReadTokens;
+    totalOutput += t.outputTokens;
+    thinking += t.thinkingTokens;
+    response += t.responseTokens;
+    if (t.thinkingTokens > 0 || t.responseTokens > 0) {
+      hasThinkingSplit = true;
+    }
+  }
+
+  const totalInput = freshInput + cacheRead;
+  return {
+    total: totalInput + totalOutput,
+    totalInput,
+    freshInput,
+    cacheRead,
+    cacheHitRate: computeCacheHitRate(freshInput, cacheRead),
+    totalOutput,
+    thinking,
+    response: hasThinkingSplit ? response : totalOutput,
+    hasThinkingSplit,
+  };
+}
+
+function aggregateSpeed(turns: TurnStat[]) {
+  let timedOut = 0;
+  let timedStreamMs = 0;
+  let peakTps: number | null = null;
+  let ttftSum = 0;
+  let ttftCount = 0;
+  let totalModelTimeMs = 0;
+
+  for (const t of turns) {
+    if (t.tps !== null && t.streamingMs && t.outputTokens > 0) {
+      timedOut += t.outputTokens;
+      timedStreamMs += t.streamingMs;
+      if (peakTps === null || t.tps > peakTps) peakTps = t.tps;
+    }
+    if (t.ttftMs !== null && t.ttftMs > 0) {
+      ttftSum += t.ttftMs;
+      ttftCount += 1;
+    }
+    if (t.durationMs !== null) {
+      totalModelTimeMs += t.durationMs;
+    }
+  }
+
+  return {
+    latestTps: [...turns].reverse().find((t) => t.tps !== null)?.tps ?? null,
+    avgTps: timedStreamMs > 0 ? Number(((timedOut * 1000) / timedStreamMs).toFixed(1)) : null,
+    peakTps,
+    latestTtftMs: [...turns].reverse().find((t) => t.ttftMs !== null)?.ttftMs ?? null,
+    avgTtftMs: ttftCount > 0 ? Math.round(ttftSum / ttftCount) : null,
+    totalModelTimeMs,
+  };
+}
+
+function buildAvailableSessions(
+  appDataDir: string,
+  discovered: DiscoveredSession[],
+): SessionSummaryItem[] {
+  return discovered.slice(0, 12).map((item) => {
+    const loaded = loadSessionTurns(appDataDir, item.id, item.updatedAtMs);
+    const totalTokens = loaded.turns.reduce(
+      (sum, t) => sum + t.inputTokens + t.cacheReadTokens + t.outputTokens,
+      0,
+    );
+    const model = loaded.turns[loaded.turns.length - 1]?.model || 'Unknown';
+    return { id: item.id, updatedAtMs: item.updatedAtMs, model, totalTokens };
+  });
+}
+
+/** 获取指定会话（或最新活跃会话）的实时状态快照 */
+export function buildSessionSnapshot(
+  appDataDir: string,
+  dataDir: string,
+  settings: TraceSettings,
+  requestedConversationId?: string,
+  includeSessionList = true,
+): SessionSnapshot {
+  const hookStore = loadHookStore(dataDir);
+  const discovered = includeSessionList ? discoverSessions(appDataDir, 20) : [];
+
+  let targetId =
+    requestedConversationId && VALID_ID_RE.test(requestedConversationId)
+      ? requestedConversationId
+      : '';
+  if (!targetId) {
+    targetId = discovered[0]?.id || hookStore.lastConversationId || '';
+  }
+
+  const hookState = targetId ? hookStore.conversations[targetId] : undefined;
+  const fallbackUpdatedMs =
+    discovered.find((d) => d.id === targetId)?.updatedAtMs || hookState?.lastUpdatedMs || Date.now();
+
+  const loaded = loadSessionTurns(appDataDir, targetId, fallbackUpdatedMs);
+  const { turns, transcript } = loaded;
+  const latestTurn = turns[turns.length - 1];
+  const model = latestTurn?.model || hookState?.modelName || '未检测到会话';
+
+  const usedPct =
+    loaded.contextMax > 0
+      ? Number(Math.min(100, (loaded.contextUsed / loaded.contextMax) * 100).toFixed(1))
+      : 0;
+  const level: SessionSnapshot['context']['level'] =
+    usedPct >= settings.contextDangerPct
+      ? 'danger'
+      : usedPct >= settings.contextWarnPct
+        ? 'warn'
+        : 'normal';
+
+  const speed = aggregateSpeed(turns);
+  const events = detectNodeEvents(turns);
+  const loopAlert =
+    hookState && hookState.loop.count >= settings.loopBreakerThreshold
+      ? {
+          active: true,
+          toolName: hookState.loop.toolName,
+          count: hookState.loop.count,
+          threshold: settings.loopBreakerThreshold,
+          lastError: hookState.loop.lastError,
+        }
+      : null;
+
+  if (loopAlert) {
+    events.unshift({
+      type: 'loop_alert',
+      turn: turns.length,
+      timestampMs: hookState?.lastUpdatedMs || Date.now(),
+      summary: `连续报错 ${loopAlert.count} 次 · ${loopAlert.toolName}`,
+      detail: loopAlert.lastError.slice(0, 80),
+    });
+  }
+
+  return {
+    conversationId: targetId,
+    model,
+    dataSource: loaded.dataSource,
+    updatedAtMs: fallbackUpdatedMs,
+    live: {
+      phase: hookState?.phase || 'idle',
+      activeTool: hookState?.activeTool,
+      startedAtMs: hookState?.startedAtMs,
+      invocationCount: hookState?.invocationCount || turns.length,
+    },
+    context: {
+      usedTokens: loaded.contextUsed,
+      maxTokens: loaded.contextMax,
+      usedPct,
+      level,
+      categories: loaded.contextCategories.slice(0, 8),
+    },
+    tokens: aggregateTokens(turns),
+    speed: {
+      ...speed,
+      lastTurnDurationMs: latestTurn?.durationMs ?? hookState?.lastInvocationDurationMs ?? null,
+    },
+    turnCount: transcript?.userTurns || turns.length,
+    requestCount: turns.length,
+    turns: turns.slice(-20).reverse(),
+    events,
+    loopAlert,
+    tools: toToolStats(hookState?.tools || {}, transcript?.toolCounts).slice(0, 10),
+    availableSessions: includeSessionList ? buildAvailableSessions(appDataDir, discovered) : [],
+  };
+}
+
+/** 计算时间筛选起点（本地自然日 / 周一 / 月初） */
+export function getRangeStartMs(range: TimeRange, nowMs = Date.now()): number {
+  if (range === 'all') return 0;
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  if (range === 'day') return d.getTime();
+  if (range === 'week') {
+    const day = d.getDay();
+    d.setDate(d.getDate() - (day === 0 ? 6 : day - 1));
+    return d.getTime();
+  }
+  d.setDate(1);
+  return d.getTime();
+}
+
+/** 聚合跨会话用量总览（支持 总计 / 今日 / 本周 / 本月） */
+export function buildOverviewSummary(
+  appDataDir: string,
+  dataDir: string,
+  range: TimeRange,
+  nowMs = Date.now(),
+): OverviewSummary {
+  const startMs = getRangeStartMs(range, nowMs);
+  const sessions = discoverSessions(appDataDir, 200);
+  const hookStore = loadHookStore(dataDir);
+
+  let sessionCount = 0;
+  const allTurns: TurnStat[] = [];
+
+  for (const s of sessions) {
+    if (startMs > 0 && s.updatedAtMs < startMs) continue;
+    const loaded = loadSessionTurns(appDataDir, s.id, s.updatedAtMs);
+    const filtered =
+      startMs > 0 ? loaded.turns.filter((t) => t.timestampMs >= startMs) : loaded.turns;
+    if (filtered.length > 0) {
+      sessionCount += 1;
+      allTurns.push(...filtered);
+    }
+  }
+
+  const tokens = aggregateTokens(allTurns);
+  const speed = aggregateSpeed(allTurns);
+  const byModel = new Map<string, TurnStat[]>();
+
+  for (const t of allTurns) {
+    const list = byModel.get(t.model);
+    if (list) list.push(t);
+    else byModel.set(t.model, [t]);
+  }
+
+  const models: ModelUsageRow[] = Array.from(byModel.entries())
+    .map(([name, list]) => {
+      const mTokens = aggregateTokens(list);
+      const mSpeed = aggregateSpeed(list);
+      return {
+        name,
+        totalTokens: mTokens.total,
+        sharePct: tokens.total > 0 ? Number(((mTokens.total / tokens.total) * 100).toFixed(1)) : 0,
+        requests: list.length,
+        avgTps: mSpeed.avgTps,
+        cacheHitRate: mTokens.cacheHitRate,
+      };
+    })
+    .sort((a, b) => b.totalTokens - a.totalTokens)
+    .slice(0, 10);
+
+  return {
+    range,
+    sessionCount,
+    requestCount: allTurns.length,
+    tokens,
+    speed: {
+      avgTps: speed.avgTps,
+      peakTps: speed.peakTps,
+      avgTtftMs: speed.avgTtftMs,
+    },
+    models,
+    tools: toToolStats(hookStore.globalTools).slice(0, 10),
+  };
+}

@@ -1,0 +1,162 @@
+import type { OverviewSummary, TimeRange } from '../../shared/types';
+import { formatDurationMs, formatPct, formatTokens, formatTps } from '../utils/format';
+import { TokenBreakdownCard } from './token-breakdown-card';
+
+interface OverviewViewProps {
+  overview: OverviewSummary | null;
+  range: TimeRange;
+  onChangeRange: (range: TimeRange) => void;
+}
+
+const RANGE_OPTIONS: { id: TimeRange; label: string }[] = [
+  { id: 'all', label: '总计' },
+  { id: 'day', label: '今日' },
+  { id: 'week', label: '本周' },
+  { id: 'month', label: '本月' },
+];
+
+const MODEL_COLORS = ['#38bdf8', '#818cf8', '#4ade80', '#fbbf24', '#f472b6', '#2dd4bf'];
+
+/** 跨会话用量总览页（支持总计 / 今日 / 本周 / 本月筛选） */
+export function OverviewView({ overview, range, onChangeRange }: OverviewViewProps) {
+  return (
+    <div className="space-y-3">
+      {/* 时间筛选栏 */}
+      <div className="flex items-center justify-between gap-2">
+        <div
+          className="inline-flex p-0.5 rounded-lg gap-0.5"
+          style={{ background: 'var(--bg-subtle)', border: '1px solid var(--line-primary)' }}
+        >
+          {RANGE_OPTIONS.map((opt) => {
+            const active = opt.id === range;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeRange(opt.id)}
+                className="px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors"
+                style={{
+                  background: active ? 'var(--bg-card)' : 'transparent',
+                  color: active ? 'var(--fg-primary)' : 'var(--fg-muted)',
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+        {overview && (
+          <span className="num text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+            {overview.sessionCount} 会话 · {overview.requestCount} 次调用
+          </span>
+        )}
+      </div>
+
+      {!overview ? (
+        <div className="card p-6 text-center text-xs" style={{ color: 'var(--fg-muted)' }}>
+          加载中…
+        </div>
+      ) : (
+        <>
+          <TokenBreakdownCard title="区间 Token 统计" tokens={overview.tokens} />
+
+          {/* 速度概览 */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="card p-2.5">
+              <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+                平均 TPS
+              </div>
+              <div className="num text-[15px] font-semibold mt-1">
+                {formatTps(overview.speed.avgTps)}
+              </div>
+            </div>
+            <div className="card p-2.5">
+              <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+                峰值 TPS
+              </div>
+              <div className="num text-[15px] font-semibold mt-1">
+                {formatTps(overview.speed.peakTps)}
+              </div>
+            </div>
+            <div className="card p-2.5">
+              <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+                平均首字
+              </div>
+              <div className="num text-[15px] font-semibold mt-1">
+                {formatDurationMs(overview.speed.avgTtftMs)}
+              </div>
+            </div>
+          </div>
+
+          {/* 按模型分布 */}
+          <div className="card p-3.5 space-y-2.5">
+            <div className="text-xs font-medium">模型分布</div>
+            {overview.models.length === 0 ? (
+              <div className="text-xs" style={{ color: 'var(--fg-muted)' }}>
+                当前区间暂无记录
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {overview.models.map((m, idx) => (
+                  <div key={m.name} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate font-medium">{m.name}</span>
+                      <span className="num shrink-0" style={{ color: 'var(--fg-secondary)' }}>
+                        {formatTokens(m.totalTokens)} ({m.sharePct}%)
+                      </span>
+                    </div>
+                    <div
+                      className="h-1.5 rounded-full overflow-hidden"
+                      style={{ background: 'var(--bg-subtle)' }}
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.max(2, m.sharePct)}%`,
+                          background: MODEL_COLORS[idx % MODEL_COLORS.length],
+                        }}
+                      />
+                    </div>
+                    <div
+                      className="flex items-center justify-between text-[10px] num"
+                      style={{ color: 'var(--fg-muted)' }}
+                    >
+                      <span>{m.requests} 次调用</span>
+                      <span>
+                        缓存 {formatPct(m.cacheHitRate)} · TPS {formatTps(m.avgTps)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 全局工具耗时榜 */}
+          {overview.tools.length > 0 && (
+            <div className="card p-3.5 space-y-2">
+              <div className="text-xs font-medium">全局工具耗时与失败率</div>
+              <div className="divide-y" style={{ borderColor: 'var(--line-subtle)' }}>
+                {overview.tools.map((t) => {
+                  const failRate = t.calls > 0 ? ((t.failures / t.calls) * 100).toFixed(1) : '0.0';
+                  return (
+                    <div
+                      key={t.name}
+                      className="py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                      style={{ borderColor: 'var(--line-subtle)' }}
+                    >
+                      <span className="num truncate">{t.name}</span>
+                      <span className="num shrink-0" style={{ color: 'var(--fg-secondary)' }}>
+                        {t.calls} 次 · {formatDurationMs(t.avgDurationMs)} · 失败 {failRate}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

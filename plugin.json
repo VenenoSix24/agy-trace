@@ -1,0 +1,15 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "agy-trace",
+  "displayName": "Agy Trace",
+  "version": "0.1.0",
+  "description": "零注入本地状态追踪插件：查看上下文占比、Token 拆分、缓存命中率、TTFT、纯解码 TPS 与工具耗时统计。",
+  "logo": "assets/logo.svg",
+  "license": "MIT",
+  "keywords": ["telemetry", "status", "tokens", "context", "tps", "ttft"],
+  "suggestedPrompts": [
+    "打开 Agy Trace 查看当前会话状态",
+    "查看今日和本周的 Token 与缓存统计",
+    "检查当前会话的工具耗时与失败记录"
+  ]
+}

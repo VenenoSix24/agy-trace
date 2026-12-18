@@ -1,0 +1,39 @@
+{
+  "name": "agy-trace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Google Antigravity 零注入本地状态追踪插件",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev:ui": "vite",
+    "build:ui": "vite build",
+    "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.mjs --external:node:sqlite",
+    "build:hook": "esbuild src/hooks/trace-hook.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/hooks/trace-hook.mjs --external:node:sqlite",
+    "build": "npm run build:ui && npm run build:server && npm run build:hook",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "node --test --import tsx tests/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.0",
+    "esbuild": "^0.25.4",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-singlefile": "^2.2.0"
+  }
+}

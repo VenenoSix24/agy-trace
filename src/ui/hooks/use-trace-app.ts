@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  App,
+  applyDocumentTheme,
+  applyHostStyleVariables,
+} from '@modelcontextprotocol/ext-apps';
+import {
+  DEFAULT_SETTINGS,
+  type OverviewSummary,
+  type SessionSnapshot,
+  type TimeRange,
+  type TraceSettings,
+} from '../../shared/types';
+
+// 管理 MCP App 宿主桥接、定时刷新与配置同步
+
+export type ActiveTab = 'session' | 'overview' | 'settings';
+
+interface InitialPayload {
+  view?: 'session' | 'overview';
+  snapshot?: SessionSnapshot;
+  overview?: OverviewSummary;
+  settings?: TraceSettings;
+}
+
+function syncHostTheme(ctx?: ReturnType<App['getHostContext']>): void {
+  if (!ctx) return;
+  if (ctx.theme) {
+    applyDocumentTheme(ctx.theme);
+    document.documentElement.setAttribute('data-theme', ctx.theme);
+  }
+  if (ctx.styles?.variables) {
+    applyHostStyleVariables(ctx.styles.variables);
+  }
+}
+
+export function useTraceApp() {
+  const appRef = useRef<App | null>(null);
+  const receivedInitialRef = useRef(false);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const [connected, setConnected] = useState(false);
+  const [canMessage, setCanMessage] = useState(false);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('session');
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [range, setRange] = useState<TimeRange>('all');
+
+  const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
+  const [overview, setOverview] = useState<OverviewSummary | null>(null);
+  const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
+
+  const flashNotice = useCallback((text: string) => {
+    setNotice(text);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice('');
+      noticeTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  const callTool = useCallback(
+    async <T,>(name: string, args: Record<string, unknown> = {}): Promise<T | null> => {
+      const app = appRef.current;
+      if (!app) return null;
+      try {
+        const res = await app.callServerTool({ name, arguments: args });
+        return (res?.structuredContent as T) || null;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  const refreshSnapshot = useCallback(
+    async (convId?: string) => {
+      const target = convId !== undefined ? convId : selectedSessionId;
+      const res = await callTool<{ snapshot?: SessionSnapshot }>(
+        'get_snapshot',
+        target ? { conversationId: target } : {},
+      );
+      if (res?.snapshot) {
+        setSnapshot(res.snapshot);
+        setLoading(false);
+      }
+    },
+    [callTool, selectedSessionId],
+  );
+
+  const refreshOverview = useCallback(
+    async (nextRange?: TimeRange) => {
+      const targetRange = nextRange ?? range;
+      const res = await callTool<{ overview?: OverviewSummary }>('get_overview', {
+        range: targetRange,
+      });
+      if (res?.overview) {
+        setOverview(res.overview);
+      }
+    },
+    [callTool, range],
+  );
+
+  const updateSettings = useCallback(
+    async (patch: Partial<TraceSettings>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+      const res = await callTool<{ settings?: TraceSettings }>('update_settings', patch);
+      if (res?.settings) {
+        setSettings(res.settings);
+        flashNotice('设置已保存');
+        void refreshSnapshot();
+      }
+    },
+    [callTool, flashNotice, refreshSnapshot],
+  );
+
+  const triggerCompact = useCallback(async () => {
+    const app = appRef.current;
+    if (!app || !canMessage) {
+      flashNotice('当前视图不支持直接发送指令，请在对话中输入 /compact');
+      return;
+    }
+    try {
+      await app.sendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: '/compact' }],
+      });
+      flashNotice('已发送 /compact');
+    } catch {
+      flashNotice('发送失败，请手动输入 /compact');
+    }
+  }, [canMessage, flashNotice]);
+
+  const clearLoopAlert = useCallback(async () => {
+    const convId = snapshot?.conversationId || selectedSessionId;
+    const res = await callTool<{ snapshot?: SessionSnapshot }>('reset_loop_alert', {
+      conversationId: convId,
+    });
+    if (res?.snapshot) {
+      setSnapshot(res.snapshot);
+      flashNotice('已清除提醒');
+    }
+  }, [callTool, flashNotice, selectedSessionId, snapshot?.conversationId]);
+
+  useEffect(() => {
+    const app = new App({ name: 'Agy Trace', version: '0.1.0' }, {});
+    appRef.current = app;
+
+    app.ontoolresult = (result) => {
+      const data = result?.structuredContent as InitialPayload | undefined;
+      if (!data) return;
+      receivedInitialRef.current = true;
+      if (data.view === 'overview') setActiveTab('overview');
+      if (data.snapshot) setSnapshot(data.snapshot);
+      if (data.overview) setOverview(data.overview);
+      if (data.settings) setSettings(data.settings);
+      setLoading(false);
+    };
+
+    app.onhostcontextchanged = (ctx) => syncHostTheme(ctx);
+
+    let cancelled = false;
+    app
+      .connect()
+      .then(async () => {
+        if (cancelled) return;
+        setConnected(true);
+        syncHostTheme(app.getHostContext());
+        const caps = app.getHostCapabilities() as Record<string, unknown> | undefined;
+        setCanMessage(Boolean(caps?.message));
+
+        // 仅在宿主未推送初始 toolresult 时兜底拉取一次
+        await new Promise((r) => window.setTimeout(r, 120));
+        if (cancelled || receivedInitialRef.current) return;
+
+        const [snapRes, setRes, ovRes] = await Promise.all([
+          app.callServerTool({ name: 'get_snapshot', arguments: {} }).catch(() => null),
+          app.callServerTool({ name: 'get_settings', arguments: {} }).catch(() => null),
+          app.callServerTool({ name: 'get_overview', arguments: { range: 'all' } }).catch(() => null),
+        ]);
+        if (cancelled || receivedInitialRef.current) return;
+
+        const s = (snapRes?.structuredContent as { snapshot?: SessionSnapshot } | undefined)?.snapshot;
+        const cfg = (setRes?.structuredContent as { settings?: TraceSettings } | undefined)?.settings;
+        const ov = (ovRes?.structuredContent as { overview?: OverviewSummary } | undefined)?.overview;
+        if (s) setSnapshot(s);
+        if (cfg) setSettings(cfg);
+        if (ov) setOverview(ov);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+
+    return () => {
+      cancelled = true;
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!connected || activeTab !== 'session') return;
+    const timer = window.setInterval(() => {
+      void refreshSnapshot();
+    }, settings.refreshIntervalMs);
+    return () => window.clearInterval(timer);
+  }, [activeTab, connected, refreshSnapshot, settings.refreshIntervalMs]);
+
+  const handleSelectSession = useCallback(
+    (id: string) => {
+      setSelectedSessionId(id);
+      void refreshSnapshot(id);
+    },
+    [refreshSnapshot],
+  );
+
+  const handleSelectRange = useCallback(
+    (next: TimeRange) => {
+      setRange(next);
+      void refreshOverview(next);
+    },
+    [refreshOverview],
+  );
+
+  return {
+    canMessage,
+    activeTab,
+    setActiveTab,
+    selectedSessionId,
+    handleSelectSession,
+    range,
+    handleSelectRange,
+    snapshot,
+    overview,
+    settings,
+    loading,
+    notice,
+    refreshSnapshot,
+    refreshOverview,
+    updateSettings,
+    triggerCompact,
+    clearLoopAlert,
+  };
+}

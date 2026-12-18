@@ -1,0 +1,143 @@
+export type TimeRange = 'all' | 'day' | 'week' | 'month';
+
+export interface TraceSettings {
+  inlineStatusEnabled: boolean;
+  loopBreakerThreshold: number;
+  loopBreakerInjectHint: boolean;
+  contextWarnPct: number;
+  contextDangerPct: number;
+  refreshIntervalMs: number;
+}
+
+export const DEFAULT_SETTINGS: TraceSettings = {
+  inlineStatusEnabled: false,
+  loopBreakerThreshold: 5,
+  loopBreakerInjectHint: false,
+  contextWarnPct: 70,
+  contextDangerPct: 85,
+  refreshIntervalMs: 3000,
+};
+
+export interface ContextCategory {
+  label: string;
+  tokens: number;
+}
+
+export interface NodeEvent {
+  type: 'cache_drop' | 'compaction' | 'loop_alert';
+  turn: number;
+  timestampMs: number;
+  summary: string;
+  detail: string;
+}
+
+export interface ToolStat {
+  name: string;
+  calls: number;
+  failures: number;
+  avgDurationMs: number;
+  maxDurationMs: number;
+}
+
+export interface TurnStat {
+  turnIndex: number;
+  model: string;
+  timestampMs: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  responseTokens: number;
+  cacheHitRate: number | null;
+  ttftMs: number | null;
+  streamingMs: number | null;
+  durationMs: number | null;
+  tps: number | null;
+}
+
+export interface SessionSummaryItem {
+  id: string;
+  updatedAtMs: number;
+  model: string;
+  totalTokens: number;
+}
+
+export interface LoopAlertState {
+  active: boolean;
+  toolName: string;
+  count: number;
+  threshold: number;
+  lastError: string;
+}
+
+export interface TokenBreakdown {
+  total: number;
+  totalInput: number;
+  freshInput: number;
+  cacheRead: number;
+  cacheHitRate: number | null;
+  totalOutput: number;
+  thinking: number;
+  response: number;
+  hasThinkingSplit: boolean;
+}
+
+export interface SessionSnapshot {
+  conversationId: string;
+  model: string;
+  dataSource: 'db' | 'transcript' | 'empty';
+  updatedAtMs: number;
+  live: {
+    phase: 'idle' | 'model' | 'tool';
+    activeTool?: string;
+    startedAtMs?: number;
+    invocationCount: number;
+  };
+  context: {
+    usedTokens: number;
+    maxTokens: number;
+    usedPct: number;
+    level: 'normal' | 'warn' | 'danger';
+    categories: ContextCategory[];
+  };
+  tokens: TokenBreakdown;
+  speed: {
+    latestTps: number | null;
+    avgTps: number | null;
+    peakTps: number | null;
+    latestTtftMs: number | null;
+    avgTtftMs: number | null;
+    lastTurnDurationMs: number | null;
+    totalModelTimeMs: number;
+  };
+  turnCount: number;
+  requestCount: number;
+  turns: TurnStat[];
+  events: NodeEvent[];
+  loopAlert: LoopAlertState | null;
+  tools: ToolStat[];
+  availableSessions: SessionSummaryItem[];
+}
+
+export interface ModelUsageRow {
+  name: string;
+  totalTokens: number;
+  sharePct: number;
+  requests: number;
+  avgTps: number | null;
+  cacheHitRate: number | null;
+}
+
+export interface OverviewSummary {
+  range: TimeRange;
+  sessionCount: number;
+  requestCount: number;
+  tokens: TokenBreakdown;
+  speed: {
+    avgTps: number | null;
+    peakTps: number | null;
+    avgTtftMs: number | null;
+  };
+  models: ModelUsageRow[];
+  tools: ToolStat[];
+}

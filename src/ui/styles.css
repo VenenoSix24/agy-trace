@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: var(--color-background-primary, #f8fafc);
+  --bg-card: var(--color-background-secondary, #ffffff);
+  --bg-subtle: var(--color-background-tertiary, #f1f5f9);
+  --fg-primary: var(--color-text-primary, #0f172a);
+  --fg-secondary: var(--color-text-secondary, #475569);
+  --fg-muted: var(--color-text-tertiary, #64748b);
+  --line-primary: var(--color-border-primary, #e2e8f0);
+  --line-subtle: var(--color-border-secondary, #eef2f6);
+  --accent-info: var(--color-text-info, #2563eb);
+  --accent-success: var(--color-text-success, #16a34a);
+  --accent-warn: var(--color-text-warning, #d97706);
+  --accent-danger: var(--color-text-danger, #dc2626);
+  --surface-warn: var(--color-background-warning, rgba(217, 119, 6, 0.12));
+  --surface-danger: var(--color-background-danger, rgba(220, 38, 38, 0.12));
+  --surface-info: var(--color-background-info, rgba(37, 99, 235, 0.12));
+  --surface-success: var(--color-background-success, rgba(22, 163, 74, 0.12));
+}
+
+html[data-theme="dark"] {
+  --bg-page: var(--color-background-primary, #0b1120);
+  --bg-card: var(--color-background-secondary, #111827);
+  --bg-subtle: var(--color-background-tertiary, #1e293b);
+  --fg-primary: var(--color-text-primary, #f8fafc);
+  --fg-secondary: var(--color-text-secondary, #cbd5e1);
+  --fg-muted: var(--color-text-tertiary, #94a3b8);
+  --line-primary: var(--color-border-primary, #1f2937);
+  --line-subtle: var(--color-border-secondary, #1e293b);
+  --accent-info: var(--color-text-info, #38bdf8);
+  --accent-success: var(--color-text-success, #4ade80);
+  --accent-warn: var(--color-text-warning, #fbbf24);
+  --accent-danger: var(--color-text-danger, #f87171);
+  --surface-warn: var(--color-background-warning, rgba(251, 191, 36, 0.14));
+  --surface-danger: var(--color-background-danger, rgba(248, 113, 113, 0.16));
+  --surface-info: var(--color-background-info, rgba(56, 189, 248, 0.14));
+  --surface-success: var(--color-background-success, rgba(74, 222, 128, 0.14));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-page);
+  color: var(--fg-primary);
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--line-primary);
+  border-radius: 12px;
+}
+
+.ring-progress {
+  transition: stroke-dashoffset 0.35s ease, stroke 0.25s ease;
+}
