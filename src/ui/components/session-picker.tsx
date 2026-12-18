@@ -78,8 +78,10 @@ export function SessionPicker({
             <span
               className="text-[10px] font-medium px-1.5 py-0.5 rounded-md"
               style={{
-                background: isManualLocked ? 'var(--surface-warn)' : 'var(--surface-info)',
-                color: isManualLocked ? 'var(--accent-warn)' : 'var(--accent-info)',
+                background: isManualLocked
+                  ? 'rgba(245, 158, 11, 0.14)'
+                  : 'rgba(59, 130, 246, 0.14)',
+                color: isManualLocked ? '#f59e0b' : '#3b82f6',
               }}
             >
               {isManualLocked ? '已锁定' : '跟随活跃'}

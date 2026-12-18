@@ -46,8 +46,8 @@ export function ContextRingCard({
       return {
         gradStart: '#f87171',
         gradEnd: '#dc2626',
-        badgeBg: 'var(--surface-danger)',
-        badgeColor: 'var(--accent-danger)',
+        badgeBg: 'rgba(239, 68, 68, 0.14)',
+        badgeColor: '#ef4444',
         statusText: '建议压缩',
         offset: dashOffset,
         remainPct: remain,
@@ -57,8 +57,8 @@ export function ContextRingCard({
       return {
         gradStart: '#fbbf24',
         gradEnd: '#d97706',
-        badgeBg: 'var(--surface-warn)',
-        badgeColor: 'var(--accent-warn)',
+        badgeBg: 'rgba(245, 158, 11, 0.14)',
+        badgeColor: '#f59e0b',
         statusText: '接近上限',
         offset: dashOffset,
         remainPct: remain,
@@ -67,8 +67,8 @@ export function ContextRingCard({
     return {
       gradStart: '#38bdf8',
       gradEnd: '#6366f1',
-      badgeBg: 'var(--surface-info)',
-      badgeColor: 'var(--accent-info)',
+      badgeBg: 'rgba(16, 185, 129, 0.14)',
+      badgeColor: '#10b981',
       statusText: '健康',
       offset: dashOffset,
       remainPct: remain,

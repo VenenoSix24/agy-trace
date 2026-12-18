@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react';
 import type { OverviewSummary, TimeRange } from '../../shared/types';
 import { formatDurationMs, formatPct, formatTokens, formatTps } from '../utils/format';
 import { TokenBreakdownCard } from './token-breakdown-card';
@@ -5,7 +6,9 @@ import { TokenBreakdownCard } from './token-breakdown-card';
 interface OverviewViewProps {
   overview: OverviewSummary | null;
   range: TimeRange;
+  refreshing?: boolean;
   onChangeRange: (range: TimeRange) => void;
+  onRefresh: () => void;
 }
 
 const RANGE_OPTIONS: { id: TimeRange; label: string }[] = [
@@ -18,7 +21,13 @@ const RANGE_OPTIONS: { id: TimeRange; label: string }[] = [
 const MODEL_COLORS = ['#38bdf8', '#818cf8', '#4ade80', '#fbbf24', '#f472b6', '#2dd4bf'];
 
 /** 跨会话用量总览页（今日 / 本周 / 本月 / 总计） */
-export function OverviewView({ overview, range, onChangeRange }: OverviewViewProps) {
+export function OverviewView({
+  overview,
+  range,
+  refreshing,
+  onChangeRange,
+  onRefresh,
+}: OverviewViewProps) {
   return (
     <div className="space-y-3">
       {/* 时间筛选栏 */}
@@ -45,11 +54,28 @@ export function OverviewView({ overview, range, onChangeRange }: OverviewViewPro
             );
           })}
         </div>
-        {overview && (
-          <span className="num text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            {overview.sessionCount} 对话 · {overview.requestCount} 次
-          </span>
-        )}
+        <div className="flex items-center gap-1.5">
+          {overview && (
+            <span className="num text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+              {overview.sessionCount} 对话 · {overview.requestCount} 次
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            title="刷新总览"
+            aria-label="刷新总览"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-50"
+            style={{
+              background: 'var(--bg-card)',
+              border: '1px solid var(--line-primary)',
+              color: 'var(--fg-secondary)',
+            }}
+          >
+            <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
+          </button>
+        </div>
       </div>
 
       {!overview ? (

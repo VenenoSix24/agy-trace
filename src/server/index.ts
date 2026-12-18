@@ -137,10 +137,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
         _meta: {
           ui: { resourceUri: APP_URI },
           'com.google.antigravity/ui': {
-            entrypoints: [
-              { type: 'aux_pane', title: 'agy-trace' },
-              { type: 'global', title: 'agy-trace' },
-            ],
+            entrypoints: [{ type: 'aux_pane', title: 'agy-trace' }],
           },
         },
       },

@@ -142,7 +142,7 @@ export function handleHookEvent(
           parts.push(isIcon ? `⏳ 首字 ${s}s` : `首字 ${s}s`);
         }
         if (selected.has('cache') && snap.tokens.cacheHitRate !== null) {
-          parts.push(isIcon ? `💾 缓存 ${snap.tokens.cacheHitRate}%` : `缓存 ${snap.tokens.cacheHitRate}%`);
+          parts.push(isIcon ? `📦 缓存 ${snap.tokens.cacheHitRate}%` : `缓存 ${snap.tokens.cacheHitRate}%`);
         }
         if (selected.has('context')) {
           parts.push(isIcon ? `📊 上下文 ${snap.context.usedPct}%` : `上下文 ${snap.context.usedPct}%`);
@@ -150,7 +150,7 @@ export function handleHookEvent(
         if (selected.has('turnTokens') && turnTotal > 0) {
           parts.push(
             isIcon
-              ? `📝 用量 ${formatCompactTokens(turnTotal)}`
+              ? `🪙 用量 ${formatCompactTokens(turnTotal)}`
               : `用量 ${formatCompactTokens(turnTotal)}`,
           );
         }
@@ -162,7 +162,7 @@ export function handleHookEvent(
                 systemMessage: {
                   systemMessage: '',
                   metadata: {
-                    user_markdown: `\`${parts.join(' · ')}\``,
+                    user_markdown: `**\`TRACE\`** \`${parts.join(' · ')}\``,
                   },
                 },
               },

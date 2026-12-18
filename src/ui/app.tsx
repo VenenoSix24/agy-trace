@@ -79,7 +79,7 @@ export function App() {
 
       {notice && (
         <div
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full text-[11px] font-medium"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[92%] px-3 py-1.5 rounded-xl text-[11px] font-medium text-center leading-snug"
           style={{
             background: 'var(--bg-card)',
             color: 'var(--fg-primary)',
@@ -109,7 +109,13 @@ export function App() {
           onClearLoopAlert={() => void clearLoopAlert()}
         />
       ) : activeTab === 'overview' ? (
-        <OverviewView overview={overview} range={range} onChangeRange={handleSelectRange} />
+        <OverviewView
+          overview={overview}
+          range={range}
+          refreshing={refreshing}
+          onChangeRange={handleSelectRange}
+          onRefresh={() => void refreshOverview(range)}
+        />
       ) : (
         <SettingsView
           settings={settings}

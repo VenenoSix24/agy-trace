@@ -193,8 +193,7 @@ export function SessionView({
           <div className="text-xs font-medium">关键节点</div>
           <div className="space-y-1.5">
             {nonLoopEvents.slice(0, 5).map((ev, idx) => {
-              const color =
-                ev.type === 'cache_drop' ? 'var(--accent-warn)' : 'var(--accent-info)';
+              const color = ev.type === 'cache_drop' ? '#f59e0b' : '#3b82f6';
               return (
                 <div
                   key={`${ev.type}-${ev.turn}-${idx}`}

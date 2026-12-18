@@ -1,18 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <linearGradient id="ring" x1="12%" y1="12%" x2="88%" y2="88%">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="55%" stop-color="#3B82F6" />
-      <stop offset="100%" stop-color="#10B981" />
+    <linearGradient id="bar1" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#38BDF8" />
     </linearGradient>
-    <linearGradient id="wave" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="52%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#10B981" />
+    <linearGradient id="bar2" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#2DD4BF" />
+    </linearGradient>
+    <linearGradient id="bar3" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#34D399" />
     </linearGradient>
   </defs>
-  <circle cx="64" cy="64" r="46" fill="none" stroke="#94A3B8" stroke-opacity="0.22" stroke-width="9" />
-  <circle cx="64" cy="64" r="46" fill="none" stroke="url(#ring)" stroke-width="9" stroke-linecap="round" stroke-dasharray="222 290" transform="rotate(-110 64 64)" />
-  <path d="M30 66 L45 66 L53 42 L66 86 L76 57 L85 66 L98 66" fill="none" stroke="url(#wave)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-  <circle cx="98" cy="66" r="5" fill="#10B981" />
+  <rect x="18" y="64" width="24" height="48" rx="9" fill="url(#bar1)" />
+  <rect x="52" y="42" width="24" height="70" rx="9" fill="url(#bar2)" />
+  <rect x="86" y="22" width="24" height="90" rx="9" fill="url(#bar3)" />
+  <circle cx="30" cy="34" r="11" fill="#38BDF8" />
+  <circle cx="30" cy="34" r="5" fill="#E0F2FE" />
 </svg>

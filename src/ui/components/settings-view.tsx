@@ -27,9 +27,9 @@ const REFRESH_OPTIONS = [
 const METRIC_CHIPS: { id: InlineStatusMetric; label: string; icon: string; sample: string }[] = [
   { id: 'tps', label: '速度', icon: '🚀', sample: '64.5 t/s' },
   { id: 'ttft', label: '首字', icon: '⏳', sample: '0.82s' },
-  { id: 'cache', label: '缓存', icon: '💾', sample: '86%' },
+  { id: 'cache', label: '缓存', icon: '📦', sample: '86%' },
   { id: 'context', label: '上下文', icon: '📊', sample: '42%' },
-  { id: 'turnTokens', label: '用量', icon: '📝', sample: '1.2k' },
+  { id: 'turnTokens', label: '用量', icon: '🪙', sample: '1.2k' },
 ];
 
 const THRESHOLD_TICKS = [3, 4, 5, 6, 7, 8, 9, 10];
@@ -239,15 +239,27 @@ export function SettingsView({
           </div>
 
           {/* 实时预览 */}
-          <div
-            className="px-2.5 py-1.5 rounded-md font-mono text-[11px] leading-relaxed"
-            style={{
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--line-subtle)',
-              color: 'var(--fg-primary)',
-            }}
-          >
-            {previewText}
+          <div className="flex items-start gap-1.5 font-mono text-[11px] leading-relaxed">
+            <span
+              className="px-1.5 py-1 rounded font-bold shrink-0"
+              style={{
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--line-primary)',
+                color: 'var(--fg-primary)',
+              }}
+            >
+              TRACE
+            </span>
+            <span
+              className="px-2 py-1 rounded flex-1 min-w-0 break-words"
+              style={{
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--line-subtle)',
+                color: 'var(--fg-primary)',
+              }}
+            >
+              {previewText}
+            </span>
           </div>
           <div className="text-[10px]" style={{ color: 'var(--fg-muted)' }}>
             修改后对下一次新回复生效，不改动历史消息
@@ -278,18 +290,19 @@ export function SettingsView({
               background: `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${thresholdPct}%, var(--line-primary) ${thresholdPct}%, var(--line-primary) 100%)`,
             }}
           />
-          <div className="grid grid-cols-8 num text-[10px] pt-0.5">
-            {THRESHOLD_TICKS.map((n) => {
+          <div className="relative h-4 num text-[10px]">
+            {THRESHOLD_TICKS.map((n, idx) => {
               const isSelected = settings.loopBreakerThreshold === n;
-              const align = n === 3 ? 'text-left' : n === 10 ? 'text-right' : 'text-center';
+              const ratio = idx / (THRESHOLD_TICKS.length - 1);
               return (
                 <button
                   key={n}
                   type="button"
                   onClick={() => onUpdate({ loopBreakerThreshold: n })}
-                  className={`${align} cursor-pointer transition-colors`}
+                  className="absolute top-0 -translate-x-1/2 cursor-pointer transition-colors px-0.5"
                   style={{
-                    color: isSelected ? 'var(--accent-info)' : 'var(--fg-muted)',
+                    left: `calc(8px + (100% - 16px) * ${ratio})`,
+                    color: isSelected ? '#3b82f6' : 'var(--fg-muted)',
                     fontWeight: isSelected ? 700 : 400,
                   }}
                 >
