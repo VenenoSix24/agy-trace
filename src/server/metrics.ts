@@ -367,7 +367,8 @@ function aggregateTokens(turns: TurnStat[]): TokenBreakdown {
 function aggregateSpeed(turns: TurnStat[]) {
   let timedOut = 0;
   let timedStreamMs = 0;
-  let peakTps: number | null = null;
+  let sustainedPeakTps: number | null = null;
+  let fallbackPeakTps: number | null = null;
   let ttftSum = 0;
   let ttftCount = 0;
   let totalModelTimeMs = 0;
@@ -376,7 +377,11 @@ function aggregateSpeed(turns: TurnStat[]) {
     if (t.tps !== null && t.streamingMs && t.outputTokens > 0) {
       timedOut += t.outputTokens;
       timedStreamMs += t.streamingMs;
-      if (peakTps === null || t.tps > peakTps) peakTps = t.tps;
+      if (fallbackPeakTps === null || t.tps > fallbackPeakTps) fallbackPeakTps = t.tps;
+      // 峰值 TPS 仅取持续流式输出（>=1s 且 >=80 tok），避免短缓冲突刺失真
+      if (t.streamingMs >= 1000 && t.outputTokens >= 80) {
+        if (sustainedPeakTps === null || t.tps > sustainedPeakTps) sustainedPeakTps = t.tps;
+      }
     }
     if (t.ttftMs !== null && t.ttftMs > 0) {
       ttftSum += t.ttftMs;
@@ -390,7 +395,7 @@ function aggregateSpeed(turns: TurnStat[]) {
   return {
     latestTps: [...turns].reverse().find((t) => t.tps !== null)?.tps ?? null,
     avgTps: timedStreamMs > 0 ? Number(((timedOut * 1000) / timedStreamMs).toFixed(1)) : null,
-    peakTps,
+    peakTps: sustainedPeakTps ?? fallbackPeakTps,
     latestTtftMs: [...turns].reverse().find((t) => t.ttftMs !== null)?.ttftMs ?? null,
     avgTtftMs: ttftCount > 0 ? Math.round(ttftSum / ttftCount) : null,
     totalModelTimeMs,

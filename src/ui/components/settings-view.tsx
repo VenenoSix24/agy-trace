@@ -169,7 +169,7 @@ export function SettingsView({
         </div>
 
         <div
-          className="pt-3 space-y-3"
+          className="pt-3.5 space-y-3.5"
           style={{
             borderTop: '1px solid var(--line-subtle)',
             opacity: settings.inlineStatusEnabled ? 1 : 0.55,
@@ -192,7 +192,7 @@ export function SettingsView({
                     key={styleId}
                     type="button"
                     onClick={() => onUpdate({ inlineStatusStyle: styleId })}
-                    className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
+                    className="px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
                     style={{
                       background: active ? '#3b82f6' : 'transparent',
                       color: active ? '#ffffff' : 'var(--fg-secondary)',
@@ -206,9 +206,14 @@ export function SettingsView({
           </div>
 
           {/* 自定义显示指标 */}
-          <div className="space-y-1.5">
-            <span style={{ color: 'var(--fg-secondary)' }}>显示指标</span>
-            <div className="flex flex-wrap gap-1.5">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span style={{ color: 'var(--fg-secondary)' }}>显示指标</span>
+              <span className="num text-[10px]" style={{ color: 'var(--fg-muted)' }}>
+                已选 {selectedSet.size}/{METRIC_CHIPS.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
               {METRIC_CHIPS.map((chip) => {
                 const active = selectedSet.has(chip.id);
                 return (
@@ -216,18 +221,18 @@ export function SettingsView({
                     key={chip.id}
                     type="button"
                     onClick={() => toggleMetric(chip.id)}
-                    className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
+                    className="py-1.5 rounded-lg text-[11px] font-medium text-center cursor-pointer transition-colors"
                     style={
                       active
                         ? {
-                            background: 'rgba(59, 130, 246, 0.12)',
-                            color: 'var(--accent-info)',
+                            background: 'rgba(59, 130, 246, 0.14)',
+                            color: '#3b82f6',
                             border: '1px solid rgba(59, 130, 246, 0.32)',
                           }
                         : {
-                            background: 'transparent',
+                            background: 'var(--bg-subtle)',
                             color: 'var(--fg-muted)',
-                            border: '1px solid var(--line-primary)',
+                            border: '1px solid var(--line-subtle)',
                           }
                     }
                   >
@@ -238,31 +243,40 @@ export function SettingsView({
             </div>
           </div>
 
-          {/* 实时预览 */}
-          <div className="flex items-start gap-1.5 font-mono text-[11px] leading-relaxed">
-            <span
-              className="px-1.5 py-1 rounded font-bold shrink-0"
-              style={{
-                background: 'var(--bg-subtle)',
-                border: '1px solid var(--line-primary)',
-                color: 'var(--fg-primary)',
-              }}
-            >
-              TRACE
-            </span>
-            <span
-              className="px-2 py-1 rounded flex-1 min-w-0 break-words"
-              style={{
-                background: 'var(--bg-subtle)',
-                border: '1px solid var(--line-subtle)',
-                color: 'var(--fg-primary)',
-              }}
-            >
-              {previewText}
-            </span>
-          </div>
-          <div className="text-[10px]" style={{ color: 'var(--fg-muted)' }}>
-            修改后对下一次新回复生效，不改动历史消息
+          {/* 独立预览框 */}
+          <div
+            className="p-2.5 rounded-xl space-y-1.5"
+            style={{
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--line-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--fg-muted)' }}>
+              <span>效果预览</span>
+              <span>新回复生效</span>
+            </div>
+            <div className="flex items-start gap-1.5 font-mono text-[11px] leading-relaxed">
+              <span
+                className="px-1.5 py-0.5 rounded font-bold shrink-0"
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--line-primary)',
+                  color: 'var(--fg-primary)',
+                }}
+              >
+                TRACE
+              </span>
+              <span
+                className="px-2 py-0.5 rounded flex-1 min-w-0 break-words"
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--line-subtle)',
+                  color: 'var(--fg-primary)',
+                }}
+              >
+                {previewText}
+              </span>
+            </div>
           </div>
         </div>
       </div>

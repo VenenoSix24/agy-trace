@@ -31,53 +31,45 @@ export function OverviewView({
   return (
     <div className="space-y-3">
       {/* 时间筛选栏（窄屏不换行） */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <div
-            className="inline-flex shrink-0 p-0.5 rounded-xl gap-0.5"
-            style={{ background: 'var(--bg-subtle)', border: '1px solid var(--line-primary)' }}
-          >
-            {RANGE_OPTIONS.map((opt) => {
-              const active = opt.id === range;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeRange(opt.id)}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
-                  style={{
-                    background: active ? 'var(--bg-card)' : 'transparent',
-                    color: active ? 'var(--fg-primary)' : 'var(--fg-muted)',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            title="刷新总览"
-            aria-label="刷新总览"
-            className="w-8 h-8 shrink-0 rounded-xl inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-50"
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--line-primary)',
-              color: 'var(--fg-secondary)',
-            }}
-          >
-            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
-          </button>
+      <div className="flex items-center justify-between gap-2">
+        <div
+          className="inline-flex shrink-0 p-0.5 rounded-xl gap-0.5"
+          style={{ background: 'var(--bg-subtle)', border: '1px solid var(--line-primary)' }}
+        >
+          {RANGE_OPTIONS.map((opt) => {
+            const active = opt.id === range;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeRange(opt.id)}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+                style={{
+                  background: active ? 'var(--bg-card)' : 'transparent',
+                  color: active ? 'var(--fg-primary)' : 'var(--fg-muted)',
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
 
-        {overview && (
-          <div className="num text-[11px] px-0.5" style={{ color: 'var(--fg-muted)' }}>
-            共 {overview.sessionCount} 个对话 · {overview.requestCount} 次模型调用
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          title="刷新总览"
+          aria-label="刷新总览"
+          className="w-8 h-8 shrink-0 rounded-xl inline-flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-50"
+          style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--line-primary)',
+            color: 'var(--fg-secondary)',
+          }}
+        >
+          <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+        </button>
       </div>
 
       {!overview ? (
@@ -86,6 +78,32 @@ export function OverviewView({
         </div>
       ) : (
         <>
+          {/* 会话与调用次数卡片 */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="card p-3">
+              <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+                对话数
+              </div>
+              <div className="num text-[15px] font-semibold mt-1">
+                {overview.sessionCount}
+                <span className="text-[10px] font-normal ml-1" style={{ color: 'var(--fg-muted)' }}>
+                  个
+                </span>
+              </div>
+            </div>
+            <div className="card p-3">
+              <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+                模型调用
+              </div>
+              <div className="num text-[15px] font-semibold mt-1">
+                {overview.requestCount}
+                <span className="text-[10px] font-normal ml-1" style={{ color: 'var(--fg-muted)' }}>
+                  次
+                </span>
+              </div>
+            </div>
+          </div>
+
           <TokenBreakdownCard title="区间 Token 统计" tokens={overview.tokens} />
 
           {/* 速度概览 */}
