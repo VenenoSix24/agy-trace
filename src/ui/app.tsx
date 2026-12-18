@@ -114,7 +114,7 @@ export function App() {
           range={range}
           refreshing={refreshing}
           onChangeRange={handleSelectRange}
-          onRefresh={() => void refreshOverview(range)}
+          onRefresh={() => void refreshOverview(range, true)}
         />
       ) : (
         <SettingsView

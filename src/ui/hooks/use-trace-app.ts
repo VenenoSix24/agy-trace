@@ -52,7 +52,7 @@ export function useTraceApp() {
   const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
-  const [version, setVersion] = useState('0.2.0');
+  const [version, setVersion] = useState('0.3.0');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -109,16 +109,22 @@ export function useTraceApp() {
   }, [callTool]);
 
   const refreshOverview = useCallback(
-    async (nextRange?: TimeRange) => {
-      const targetRange = nextRange ?? range;
-      const res = await callTool<{ overview?: OverviewSummary }>('get_overview', {
-        range: targetRange,
-      });
-      if (res?.overview) {
-        setOverview(res.overview);
+    async (nextRange?: TimeRange, manual = false) => {
+      if (manual) setRefreshing(true);
+      try {
+        const targetRange = nextRange ?? range;
+        const res = await callTool<{ overview?: OverviewSummary }>('get_overview', {
+          range: targetRange,
+        });
+        if (res?.overview) {
+          setOverview(res.overview);
+          if (manual) flashNotice('已刷新');
+        }
+      } finally {
+        if (manual) window.setTimeout(() => setRefreshing(false), 300);
       }
     },
-    [callTool, range],
+    [callTool, flashNotice, range],
   );
 
   const updateSettings = useCallback(
@@ -199,7 +205,7 @@ export function useTraceApp() {
   }, [callTool, flashNotice, selectedSessionId, snapshot?.conversationId]);
 
   useEffect(() => {
-    const app = new App({ name: 'agy-trace', version: '0.2.0' }, {});
+    const app = new App({ name: 'agy-trace', version: '0.3.0' }, {});
     appRef.current = app;
 
     app.ontoolresult = (result) => {

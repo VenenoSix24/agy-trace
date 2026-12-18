@@ -24,7 +24,7 @@ export interface TraceSettings {
 }
 
 export const DEFAULT_SETTINGS: TraceSettings = {
-  inlineStatusEnabled: false,
+  inlineStatusEnabled: true,
   inlineStatusStyle: 'icon',
   inlineStatusMetrics: ['tps', 'ttft', 'cache', 'context', 'turnTokens'],
   loopBreakerThreshold: 5,

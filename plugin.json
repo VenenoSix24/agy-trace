@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agy-trace",
   "displayName": "agy-trace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Google Antigravity 零注入本地状态追踪插件：查看上下文占比、Token 拆分、缓存命中率、TTFT、纯解码 TPS 与工具耗时统计。",
   "logo": "assets/logo.svg",
   "license": "MIT",

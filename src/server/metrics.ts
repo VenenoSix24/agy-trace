@@ -38,7 +38,7 @@ export function computeCacheHitRate(inputTokens: number, cacheReadTokens: number
 
 export function computeTps(outputTokens: number, streamingMs: number | null): number | null {
   // 过滤极短缓冲一次性吐字，避免峰值 TPS 失真
-  if (!outputTokens || outputTokens < 20 || !streamingMs || streamingMs < 300) return null;
+  if (!outputTokens || outputTokens < 30 || !streamingMs || streamingMs < 500) return null;
   return Number(((outputTokens * 1000) / streamingMs).toFixed(1));
 }
 
