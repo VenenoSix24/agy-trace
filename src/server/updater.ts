@@ -31,14 +31,14 @@ export function readPluginMeta(): PluginMeta {
         repository?: unknown;
       };
       return {
-        version: typeof parsed.version === 'string' ? parsed.version : '0.2.0',
+        version: typeof parsed.version === 'string' ? parsed.version : '0.3.0',
         repoSlug: parseRepoSlug(parsed.repository),
       };
     }
   } catch {
     // 使用默认值
   }
-  return { version: '0.2.0', repoSlug: '' };
+  return { version: '0.3.0', repoSlug: '' };
 }
 
 function compareSemver(a: string, b: string): number {
