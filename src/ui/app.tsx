@@ -20,11 +20,14 @@ export function App() {
     range,
     handleSelectRange,
     snapshot,
+    sessions,
     overview,
     settings,
     loading,
+    refreshing,
     notice,
     refreshSnapshot,
+    loadSessions,
     refreshOverview,
     updateSettings,
     triggerCompact,
@@ -71,7 +74,7 @@ export function App() {
 
       {notice && (
         <div
-          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full text-[11px] font-medium shadow-md"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full text-[11px] font-medium"
           style={{
             background: 'var(--bg-card)',
             color: 'var(--fg-primary)',
@@ -90,10 +93,13 @@ export function App() {
       ) : activeTab === 'session' && snapshot ? (
         <SessionView
           snapshot={snapshot}
+          sessions={sessions}
           selectedSessionId={selectedSessionId}
           canCompact={canMessage}
+          refreshing={refreshing}
           onSelectSession={handleSelectSession}
-          onRefresh={() => void refreshSnapshot()}
+          onLoadSessions={() => void loadSessions()}
+          onRefresh={() => void refreshSnapshot(undefined, true)}
           onCompact={() => void triggerCompact()}
           onClearLoopAlert={() => void clearLoopAlert()}
         />

@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   type OverviewSummary,
   type SessionSnapshot,
+  type SessionSummaryItem,
   type TimeRange,
   type TraceSettings,
 } from '../../shared/types';
@@ -46,9 +47,11 @@ export function useTraceApp() {
   const [range, setRange] = useState<TimeRange>('day');
 
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
+  const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState('');
 
   const flashNotice = useCallback((text: string) => {
@@ -75,19 +78,30 @@ export function useTraceApp() {
   );
 
   const refreshSnapshot = useCallback(
-    async (convId?: string) => {
-      const target = convId !== undefined ? convId : selectedSessionId;
-      const res = await callTool<{ snapshot?: SessionSnapshot }>(
-        'get_snapshot',
-        target ? { conversationId: target } : {},
-      );
-      if (res?.snapshot) {
-        setSnapshot(res.snapshot);
-        setLoading(false);
+    async (convId?: string, manual = false) => {
+      if (manual) setRefreshing(true);
+      try {
+        const target = convId !== undefined ? convId : selectedSessionId;
+        const res = await callTool<{ snapshot?: SessionSnapshot }>(
+          'get_snapshot',
+          target ? { conversationId: target } : {},
+        );
+        if (res?.snapshot) {
+          setSnapshot(res.snapshot);
+          setLoading(false);
+          if (manual) flashNotice('已刷新');
+        }
+      } finally {
+        if (manual) window.setTimeout(() => setRefreshing(false), 300);
       }
     },
-    [callTool, selectedSessionId],
+    [callTool, flashNotice, selectedSessionId],
   );
+
+  const loadSessions = useCallback(async () => {
+    const res = await callTool<{ sessions?: SessionSummaryItem[] }>('list_sessions');
+    if (res?.sessions) setSessions(res.sessions);
+  }, [callTool]);
 
   const refreshOverview = useCallback(
     async (nextRange?: TimeRange) => {
@@ -226,11 +240,14 @@ export function useTraceApp() {
     range,
     handleSelectRange,
     snapshot,
+    sessions,
     overview,
     settings,
     loading,
+    refreshing,
     notice,
     refreshSnapshot,
+    loadSessions,
     refreshOverview,
     updateSettings,
     triggerCompact,

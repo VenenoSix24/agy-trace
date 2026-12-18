@@ -8,8 +8,10 @@ interface SessionPickerProps {
   currentTitle: string;
   isManualLocked: boolean;
   isRunning: boolean;
+  refreshing: boolean;
   sessions: SessionSummaryItem[];
   onSelect: (id: string) => void;
+  onOpenDropdown: () => void;
   onRefresh: () => void;
 }
 
@@ -19,8 +21,10 @@ export function SessionPicker({
   currentTitle,
   isManualLocked,
   isRunning,
+  refreshing,
   sessions,
   onSelect,
+  onOpenDropdown,
   onRefresh,
 }: SessionPickerProps) {
   const [open, setOpen] = useState(false);
@@ -49,7 +53,11 @@ export function SessionPicker({
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            const next = !open;
+            setOpen(next);
+            if (next) onOpenDropdown();
+          }}
           title={currentTitle}
           className="flex-1 min-w-0 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
           style={{
@@ -90,16 +98,17 @@ export function SessionPicker({
         <button
           type="button"
           onClick={onRefresh}
+          disabled={refreshing}
           title="立即刷新"
           aria-label="立即刷新"
-          className="p-2 rounded-xl cursor-pointer transition-opacity hover:opacity-80 shrink-0"
+          className="p-2 rounded-xl cursor-pointer transition-all hover:opacity-80 active:scale-95 shrink-0 disabled:opacity-60"
           style={{
             background: 'var(--bg-card)',
             border: '1px solid var(--line-primary)',
-            color: 'var(--fg-secondary)',
+            color: refreshing ? 'var(--accent-info)' : 'var(--fg-secondary)',
           }}
         >
-          <RefreshCw size={14} />
+          <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
         </button>
       </div>
 

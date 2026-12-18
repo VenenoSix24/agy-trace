@@ -18,7 +18,11 @@ import {
   saveHookStore,
   saveSettings,
 } from './state-store.js';
-import { buildOverviewSummary, buildSessionSnapshot } from './metrics.js';
+import {
+  buildOverviewSummary,
+  buildSessionSnapshot,
+  listAvailableSessions,
+} from './metrics.js';
 import { fetchConversationMetaMap } from './conversation-titles.js';
 
 // Agy Trace MCP App 服务端（纯本地只读，零外部网络请求）
@@ -151,6 +155,13 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
         _meta: { ui: { visibility: ['app'] } },
       },
       {
+        name: 'list_sessions',
+        title: '列出近期对话',
+        description: '按需拉取近期对话列表用于切换。',
+        inputSchema: { type: 'object', properties: {} },
+        _meta: { ui: { visibility: ['app'] } },
+      },
+      {
         name: 'get_overview',
         title: '获取用量总览',
         description: '按时间范围聚合本地所有会话的 Token、速度与工具统计。',
@@ -211,7 +222,8 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const convId = typeof args.conversationId === 'string' ? args.conversationId : undefined;
       const view = args.view === 'overview' ? 'overview' : 'session';
       const metaMap = await fetchConversationMetaMap();
-      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, true, metaMap);
+      // 首屏不扫全量历史 SQLite，列表改为下拉展开时按需懒加载
+      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false, metaMap);
       const overview = view === 'overview' ? buildOverviewSummary(appDataDir, dataDir, 'day') : null;
       return {
         content: [{ type: 'text', text: formatSummaryText(snapshot) }],
@@ -223,10 +235,19 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const settings = loadSettings(dataDir);
       const convId = typeof args.conversationId === 'string' ? args.conversationId : undefined;
       const metaMap = await fetchConversationMetaMap();
-      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, true, metaMap);
+      const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false, metaMap);
       return {
         content: [{ type: 'text', text: 'ok' }],
         structuredContent: { snapshot },
+      };
+    }
+
+    if (name === 'list_sessions') {
+      const metaMap = await fetchConversationMetaMap();
+      const sessions = listAvailableSessions(appDataDir, metaMap);
+      return {
+        content: [{ type: 'text', text: 'ok' }],
+        structuredContent: { sessions },
       };
     }
 

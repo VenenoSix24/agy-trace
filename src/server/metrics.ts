@@ -132,6 +132,7 @@ export function detectNodeEvents(turns: TurnStat[]): NodeEvent[] {
     const prevPrompt = prev.inputTokens + prev.cacheReadTokens;
     const currPrompt = curr.inputTokens + curr.cacheReadTokens;
 
+    // 上下文显著回落视为压缩节点
     if (prevPrompt >= 20_000 && currPrompt > 0 && currPrompt < prevPrompt * 0.65) {
       events.push({
         type: 'compaction',
@@ -143,7 +144,14 @@ export function detectNodeEvents(turns: TurnStat[]): NodeEvent[] {
       continue;
     }
 
+    // 仅在同模型、非极小辅助请求且 5 分钟内短间隔下判定异常掉缓存
+    const gapMs = Math.abs(curr.timestampMs - prev.timestampMs);
+    const sameModel = !prev.model || !curr.model || prev.model === curr.model;
+    const withinTtl = gapMs <= 5 * 60 * 1000;
     if (
+      sameModel &&
+      withinTtl &&
+      currPrompt >= 5_000 &&
       prev.cacheHitRate !== null &&
       curr.cacheHitRate !== null &&
       prev.cacheHitRate >= 60 &&
@@ -355,7 +363,7 @@ function resolveSessionTitle(
   return id ? `会话 ${id.slice(0, 8)}` : '未检测到会话';
 }
 
-function buildAvailableSessions(
+export function buildAvailableSessions(
   appDataDir: string,
   discovered: DiscoveredSession[],
   metaMap?: Map<string, ConversationMeta>,
@@ -378,6 +386,15 @@ function buildAvailableSessions(
   });
 }
 
+/** 仅按需列出近期对话（供下拉框展开时懒加载，避免拖慢首屏） */
+export function listAvailableSessions(
+  appDataDir: string,
+  metaMap?: Map<string, ConversationMeta>,
+): SessionSummaryItem[] {
+  const discovered = discoverSessions(appDataDir, 15);
+  return buildAvailableSessions(appDataDir, discovered, metaMap);
+}
+
 /** 获取指定会话（或最新活跃会话）的实时状态快照 */
 export function buildSessionSnapshot(
   appDataDir: string,
@@ -388,7 +405,7 @@ export function buildSessionSnapshot(
   metaMap?: Map<string, ConversationMeta>,
 ): SessionSnapshot {
   const hookStore = loadHookStore(dataDir);
-  const discovered = includeSessionList ? discoverSessions(appDataDir, 20) : [];
+  const discovered = discoverSessions(appDataDir, includeSessionList ? 20 : 5);
 
   let targetId =
     requestedConversationId && VALID_ID_RE.test(requestedConversationId)

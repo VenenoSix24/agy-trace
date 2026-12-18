@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
-import type { SessionSnapshot } from '../../shared/types';
+import type { SessionSnapshot, SessionSummaryItem } from '../../shared/types';
 import {
   formatDurationMs,
   formatPct,
@@ -13,9 +13,12 @@ import { SessionPicker } from './session-picker';
 
 interface SessionViewProps {
   snapshot: SessionSnapshot;
+  sessions: SessionSummaryItem[];
   selectedSessionId: string;
   canCompact: boolean;
+  refreshing: boolean;
   onSelectSession: (id: string) => void;
+  onLoadSessions: () => void;
   onRefresh: () => void;
   onCompact: () => void;
   onClearLoopAlert: () => void;
@@ -24,9 +27,12 @@ interface SessionViewProps {
 /** 当前会话实时状态页 */
 export function SessionView({
   snapshot,
+  sessions,
   selectedSessionId,
   canCompact,
+  refreshing,
   onSelectSession,
+  onLoadSessions,
   onRefresh,
   onCompact,
   onClearLoopAlert,
@@ -68,8 +74,10 @@ export function SessionView({
           currentTitle={snapshot.conversationTitle}
           isManualLocked={Boolean(selectedSessionId)}
           isRunning={isRunning}
-          sessions={snapshot.availableSessions}
+          refreshing={refreshing}
+          sessions={sessions.length > 0 ? sessions : snapshot.availableSessions}
           onSelect={onSelectSession}
+          onOpenDropdown={onLoadSessions}
           onRefresh={onRefresh}
         />
         <div

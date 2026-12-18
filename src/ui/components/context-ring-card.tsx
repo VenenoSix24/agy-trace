@@ -15,8 +15,18 @@ interface ContextRingCardProps {
 
 const RADIUS = 35;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const CAT_COLORS = [
+  '#38bdf8',
+  '#818cf8',
+  '#34d399',
+  '#fbbf24',
+  '#f472b6',
+  '#2dd4bf',
+  '#fb923c',
+  '#a78bfa',
+];
 
-/** 上下文窗口渐变圆环进度与一键压缩卡片 */
+/** 上下文窗口渐变圆环进度、一键压缩与可视化构成图 */
 export function ContextRingCard({
   usedTokens,
   maxTokens,
@@ -64,6 +74,18 @@ export function ContextRingCard({
       remainPct: remain,
     };
   }, [level, usedPct]);
+
+  const sortedCategories = useMemo(() => {
+    const sorted = [...categories].sort((a, b) => b.tokens - a.tokens).slice(0, 8);
+    const totalCat = sorted.reduce((sum, c) => sum + c.tokens, 0) || usedTokens || 1;
+    const maxCat = sorted[0]?.tokens || 1;
+    return sorted.map((c, idx) => ({
+      ...c,
+      color: CAT_COLORS[idx % CAT_COLORS.length],
+      sharePct: Number(((c.tokens / totalCat) * 100).toFixed(1)),
+      barPct: Math.max(4, Math.round((c.tokens / maxCat) * 100)),
+    }));
+  }, [categories, usedTokens]);
 
   return (
     <div className="card p-4 space-y-3">
@@ -127,50 +149,84 @@ export function ContextRingCard({
             type="button"
             onClick={onCompact}
             disabled={!canCompact}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed hover:opacity-90"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed hover:brightness-110 active:scale-[0.98]"
             style={{
               background:
                 level === 'danger'
                   ? 'var(--accent-danger)'
                   : level === 'warn'
-                    ? 'var(--surface-warn)'
-                    : 'var(--surface-info)',
-              color:
-                level === 'danger'
-                  ? '#ffffff'
-                  : level === 'warn'
                     ? 'var(--accent-warn)'
                     : 'var(--accent-info)',
+              color: '#ffffff',
+              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.16)',
             }}
           >
-            <Minimize2 size={12} />
+            <Minimize2 size={13} />
             <span>压缩上下文</span>
           </button>
         </div>
       </div>
 
-      {categories.length > 0 && (
-        <div className="pt-2" style={{ borderTop: '1px solid var(--line-subtle)' }}>
+      {sortedCategories.length > 0 && (
+        <div className="pt-2.5" style={{ borderTop: '1px solid var(--line-subtle)' }}>
           <button
             type="button"
             onClick={() => setShowCats((v) => !v)}
             className="w-full flex items-center justify-between text-[11px] cursor-pointer"
-            style={{ color: 'var(--fg-muted)' }}
+            style={{ color: 'var(--fg-secondary)' }}
           >
-            <span>上下文构成明细（{categories.length} 项）</span>
+            <span>上下文构成占比（{sortedCategories.length} 项）</span>
             {showCats ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </button>
+
           {showCats && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {categories.slice(0, 8).map((cat) => (
-                <span
-                  key={cat.label}
-                  className="text-[11px] px-2 py-0.5 rounded-md num"
-                  style={{ background: 'var(--bg-subtle)', color: 'var(--fg-secondary)' }}
-                >
-                  {cat.label} {formatTokens(cat.tokens)}
-                </span>
-              ))}
+            <div className="mt-2.5 space-y-2.5">
+              {/* 多色堆叠总占比条 */}
+              <div
+                className="h-2 rounded-full overflow-hidden flex gap-[1px]"
+                style={{ background: 'var(--bg-subtle)' }}
+              >
+                {sortedCategories.map((cat) => (
+                  <div
+                    key={cat.label}
+                    title={`${cat.label}: ${formatTokens(cat.tokens)} (${cat.sharePct}%)`}
+                    style={{
+                      width: `${Math.max(2, cat.sharePct)}%`,
+                      background: cat.color,
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* 水平条形对比图 */}
+              <div className="space-y-1.5">
+                {sortedCategories.map((cat) => (
+                  <div key={cat.label} className="space-y-0.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ background: cat.color }}
+                        />
+                        <span className="truncate">{cat.label}</span>
+                      </span>
+                      <span className="num shrink-0" style={{ color: 'var(--fg-secondary)' }}>
+                        {formatTokens(cat.tokens)}{' '}
+                        <span style={{ color: 'var(--fg-muted)' }}>({cat.sharePct}%)</span>
+                      </span>
+                    </div>
+                    <div
+                      className="h-1 rounded-full overflow-hidden"
+                      style={{ background: 'var(--bg-subtle)' }}
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${cat.barPct}%`, background: cat.color }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
