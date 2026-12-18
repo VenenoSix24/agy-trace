@@ -6,6 +6,8 @@
   "description": "Google Antigravity 零注入本地状态追踪插件：查看上下文占比、Token 拆分、缓存命中率、TTFT、纯解码 TPS 与工具耗时统计。",
   "logo": "assets/logo.svg",
   "license": "MIT",
+  "homepage": "https://github.com/VenenoSix24/agy-trace",
+  "repository": "https://github.com/VenenoSix24/agy-trace",
   "keywords": ["telemetry", "status", "tokens", "context", "tps", "ttft"],
   "suggestedPrompts": [
     "打开 agy-trace 查看当前会话状态",

@@ -17,7 +17,7 @@ Google Antigravity 桌面版 **零注入、纯本地** 状态追踪插件。
 ### 方式 1：使用一键脚本（推荐）
 
 ```bash
-git clone https://github.com/<your-username>/agy-trace.git
+git clone https://github.com/VenenoSix24/agy-trace.git
 cd agy-trace
 chmod +x install.sh && ./install.sh
 ```
@@ -25,7 +25,7 @@ chmod +x install.sh && ./install.sh
 Windows PowerShell：
 
 ```powershell
-git clone https://github.com/<your-username>/agy-trace.git
+git clone https://github.com/VenenoSix24/agy-trace.git
 cd agy-trace
 .\install.ps1
 ```
@@ -33,7 +33,7 @@ cd agy-trace
 ### 方式 2：使用 Antigravity CLI
 
 ```bash
-agy plugin install https://github.com/<your-username>/agy-trace
+agy plugin install https://github.com/VenenoSix24/agy-trace
 ```
 
 ### 方式 3：下载 Release 免构建包

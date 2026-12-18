@@ -31,12 +31,19 @@ function cleanUserPrompt(raw: string): string {
   }
   return text.slice(0, 40);
 }
+export interface TranscriptCheckpoint {
+  stepIndex: number;
+  outputTokens: number;
+  createdAtMs: number;
+}
+
 export interface TranscriptData {
   plannerSteps: TranscriptPlannerStep[];
   userTurns: number;
   firstUserPrompt: string;
   toolCounts: Map<string, number>;
   lastUpdatedMs: number;
+  lastCheckpoint: TranscriptCheckpoint | null;
 }
 
 const TRANSCRIPT_CACHE = new Map<string, { stamp: string; data: TranscriptData }>();
@@ -100,9 +107,20 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
   const toolCounts = new Map<string, number>();
   let userTurns = 0;
   let firstUserPrompt = '';
+  let lastCheckpoint: TranscriptCheckpoint | null = null;
 
   for (const step of rawSteps) {
     const type = String(step.type || '');
+    if (type === 'CHECKPOINT') {
+      const createdAtMs =
+        typeof step.created_at === 'string' ? Date.parse(step.created_at) || mtimeMs : mtimeMs;
+      lastCheckpoint = {
+        stepIndex: typeof step.step_index === 'number' ? step.step_index : -1,
+        outputTokens: Number(step.output_tokens) || 0,
+        createdAtMs,
+      };
+      continue;
+    }
     if (type === 'USER_INPUT') {
       userTurns += 1;
       if (!firstUserPrompt && typeof step.content === 'string') {
@@ -142,6 +160,7 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
     firstUserPrompt,
     toolCounts,
     lastUpdatedMs: mtimeMs,
+    lastCheckpoint,
   };
 
   if (TRANSCRIPT_CACHE.size >= CACHE_LIMIT) {

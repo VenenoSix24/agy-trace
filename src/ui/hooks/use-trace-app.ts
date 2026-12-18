@@ -135,21 +135,27 @@ export function useTraceApp() {
   );
 
   const triggerCompact = useCallback(async () => {
-    const app = appRef.current;
-    if (!app || !canMessage) {
-      flashNotice('当前视图不支持直接发送指令，请在对话中输入 /compact');
+    try {
+      await navigator.clipboard.writeText('/compact');
+      flashNotice('已复制 /compact，请粘贴到输入框并选择压缩选项');
       return;
+    } catch {
+      // iframe 剪贴板受限时回退 execCommand
     }
     try {
-      await app.sendMessage({
-        role: 'user',
-        content: [{ type: 'text', text: '/compact' }],
-      });
-      flashNotice('已发送 /compact');
+      const textarea = document.createElement('textarea');
+      textarea.value = '/compact';
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      flashNotice('已复制 /compact，请粘贴到输入框并选择压缩选项');
     } catch {
-      flashNotice('发送失败，请手动输入 /compact');
+      flashNotice('请在输入框输入 /compact 并选择压缩选项');
     }
-  }, [canMessage, flashNotice]);
+  }, [flashNotice]);
 
   const checkUpdate = useCallback(
     async (manual = true) => {

@@ -1,13 +1,4 @@
-import {
-  AlertTriangle,
-  ExternalLink,
-  Gauge,
-  MessageSquareText,
-  Minus,
-  Plus,
-  RefreshCw,
-  Sparkles,
-} from 'lucide-react';
+import { ExternalLink, Minus, Plus, RefreshCw } from 'lucide-react';
 import type {
   InlineStatusMetric,
   InlineStatusStyle,
@@ -38,7 +29,7 @@ const METRIC_CHIPS: { id: InlineStatusMetric; label: string; icon: string; sampl
   { id: 'ttft', label: '首字', icon: '⏳', sample: '0.82s' },
   { id: 'cache', label: '缓存', icon: '💾', sample: '86%' },
   { id: 'context', label: '上下文', icon: '📊', sample: '42%' },
-  { id: 'turnTokens', label: '本条用量', icon: '📝', sample: '1.2k' },
+  { id: 'turnTokens', label: '用量', icon: '📝', sample: '1.2k' },
 ];
 
 const THRESHOLD_TICKS = [3, 4, 5, 6, 7, 8, 9, 10];
@@ -47,10 +38,9 @@ interface ToggleSwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
-  accent?: string;
 }
 
-function ToggleSwitch({ checked, onChange, label, accent = '#3b82f6' }: ToggleSwitchProps) {
+function ToggleSwitch({ checked, onChange, label }: ToggleSwitchProps) {
   return (
     <button
       type="button"
@@ -58,16 +48,15 @@ function ToggleSwitch({ checked, onChange, label, accent = '#3b82f6' }: ToggleSw
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className="relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-all duration-200 cursor-pointer"
+      className="relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer"
       style={{
-        background: checked ? accent : 'rgba(148, 163, 184, 0.28)',
-        border: `1px solid ${checked ? accent : 'rgba(148, 163, 184, 0.35)'}`,
+        background: checked ? '#3b82f6' : 'var(--line-primary)',
       }}
     >
       <span
-        className="inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200"
+        className="inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-200"
         style={{
-          transform: checked ? 'translateX(19px)' : 'translateX(2px)',
+          transform: checked ? 'translateX(20px)' : 'translateX(2px)',
         }}
       />
     </button>
@@ -80,44 +69,44 @@ interface StepperProps {
   min: number;
   max: number;
   accent: string;
-  tint: string;
   onChange: (next: number) => void;
 }
 
-function PctStepper({ label, value, min, max, accent, tint, onChange }: StepperProps) {
+function PctStepper({ label, value, min, max, accent, onChange }: StepperProps) {
   return (
     <div
       className="p-3 rounded-xl space-y-2"
-      style={{ background: tint, border: `1px solid ${accent}33` }}
+      style={{ background: 'var(--bg-subtle)', border: '1px solid var(--line-subtle)' }}
     >
-      <div className="text-[11px] font-medium" style={{ color: accent }}>
-        {label}
+      <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--fg-secondary)' }}>
+        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: accent }} />
+        <span>{label}</span>
       </div>
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onChange(Math.max(min, value - 5))}
           disabled={value <= min}
-          className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-85"
+          className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-80"
           style={{
             background: 'var(--bg-card)',
-            border: `1px solid ${accent}40`,
+            border: '1px solid var(--line-primary)',
             color: 'var(--fg-primary)',
           }}
         >
           <Minus size={13} />
         </button>
-        <span className="num text-sm font-semibold" style={{ color: accent }}>
+        <span className="num text-sm font-semibold" style={{ color: 'var(--fg-primary)' }}>
           {value}%
         </span>
         <button
           type="button"
           onClick={() => onChange(Math.min(max, value + 5))}
           disabled={value >= max}
-          className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-85"
+          className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-80"
           style={{
             background: 'var(--bg-card)',
-            border: `1px solid ${accent}40`,
+            border: '1px solid var(--line-primary)',
             color: 'var(--fg-primary)',
           }}
         >
@@ -154,37 +143,27 @@ export function SettingsView({
   };
 
   const previewText = METRIC_CHIPS.filter((m) => selectedSet.has(m.id))
-    .map((m) => {
-      const label = m.id === 'turnTokens' ? '本条' : m.label;
-      return settings.inlineStatusStyle === 'icon'
-        ? `${m.icon} ${label} ${m.sample}`
-        : `${label} ${m.sample}`;
-    })
-    .join('  ｜  ');
+    .map((m) =>
+      settings.inlineStatusStyle === 'icon'
+        ? `${m.icon} ${m.label} ${m.sample}`
+        : `${m.label} ${m.sample}`,
+    )
+    .join(' · ');
 
   return (
     <div className="space-y-3 text-xs">
       {/* 1. 对话末尾 0-Token 状态条 */}
       <div className="card p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0"
-              style={{ background: 'rgba(14, 165, 233, 0.14)', color: '#0284c7' }}
-            >
-              <MessageSquareText size={15} />
-            </span>
-            <div>
-              <div className="font-semibold">对话末尾状态条</div>
-              <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-                新回复后附加 0-Token 指标（不发送给模型）
-              </div>
+          <div>
+            <div className="font-semibold">对话末尾状态条</div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
+              新回复后附加 0-Token 指标（不发送给模型）
             </div>
           </div>
           <ToggleSwitch
             label="对话末尾状态条"
             checked={settings.inlineStatusEnabled}
-            accent="#0ea5e9"
             onChange={(v) => onUpdate({ inlineStatusEnabled: v })}
           />
         </div>
@@ -202,8 +181,8 @@ export function SettingsView({
             <div
               className="inline-flex p-0.5 rounded-lg gap-0.5"
               style={{
-                background: 'rgba(14, 165, 233, 0.1)',
-                border: '1px solid rgba(14, 165, 233, 0.22)',
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--line-subtle)',
               }}
             >
               {(['icon', 'text'] as InlineStatusStyle[]).map((styleId) => {
@@ -215,7 +194,7 @@ export function SettingsView({
                     onClick={() => onUpdate({ inlineStatusStyle: styleId })}
                     className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
                     style={{
-                      background: active ? '#0ea5e9' : 'transparent',
+                      background: active ? '#3b82f6' : 'transparent',
                       color: active ? '#ffffff' : 'var(--fg-secondary)',
                     }}
                   >
@@ -228,7 +207,7 @@ export function SettingsView({
 
           {/* 自定义显示指标 */}
           <div className="space-y-1.5">
-            <span style={{ color: 'var(--fg-secondary)' }}>显示指标（点击开关）</span>
+            <span style={{ color: 'var(--fg-secondary)' }}>显示指标</span>
             <div className="flex flex-wrap gap-1.5">
               {METRIC_CHIPS.map((chip) => {
                 const active = selectedSet.has(chip.id);
@@ -237,13 +216,13 @@ export function SettingsView({
                     key={chip.id}
                     type="button"
                     onClick={() => toggleMetric(chip.id)}
-                    className="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-all"
+                    className="px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
                     style={
                       active
                         ? {
-                            background: 'rgba(14, 165, 233, 0.14)',
-                            color: '#0284c7',
-                            border: '1px solid rgba(14, 165, 233, 0.38)',
+                            background: 'rgba(59, 130, 246, 0.12)',
+                            color: 'var(--accent-info)',
+                            border: '1px solid rgba(59, 130, 246, 0.32)',
                           }
                         : {
                             background: 'transparent',
@@ -252,7 +231,7 @@ export function SettingsView({
                           }
                     }
                   >
-                    {chip.icon} {chip.label}
+                    {chip.label}
                   </button>
                 );
               })}
@@ -261,40 +240,29 @@ export function SettingsView({
 
           {/* 实时预览 */}
           <div
-            className="px-3 py-2 rounded-lg text-[11px] leading-relaxed"
+            className="px-2.5 py-1.5 rounded-md font-mono text-[11px] leading-relaxed"
             style={{
-              background: 'rgba(14, 165, 233, 0.08)',
-              borderLeft: '3px solid #0ea5e9',
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--line-subtle)',
               color: 'var(--fg-primary)',
             }}
           >
             {previewText}
           </div>
           <div className="text-[10px]" style={{ color: 'var(--fg-muted)' }}>
-            修改后对下一次新回复立即生效，不改动历史消息
+            修改后对下一次新回复生效，不改动历史消息
           </div>
         </div>
       </div>
 
       {/* 2. 连续相同报错提醒 */}
       <div className="card p-4 space-y-3.5">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0"
-            style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}
-          >
-            <AlertTriangle size={15} />
-          </span>
-          <div className="font-semibold">连续相同报错提醒</div>
-        </div>
+        <div className="font-semibold">连续相同报错提醒</div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span style={{ color: 'var(--fg-secondary)' }}>触发阈值</span>
-            <span
-              className="num text-[11px] font-semibold px-2 py-0.5 rounded-md"
-              style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}
-            >
+            <span className="num text-xs font-semibold" style={{ color: 'var(--accent-info)' }}>
               {settings.loopBreakerThreshold} 次
             </span>
           </div>
@@ -307,7 +275,7 @@ export function SettingsView({
             onChange={(e) => onUpdate({ loopBreakerThreshold: Number(e.target.value) })}
             className="modern-range"
             style={{
-              background: `linear-gradient(to right, #f59e0b 0%, #f59e0b ${thresholdPct}%, rgba(148, 163, 184, 0.25) ${thresholdPct}%, rgba(148, 163, 184, 0.25) 100%)`,
+              background: `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${thresholdPct}%, var(--line-primary) ${thresholdPct}%, var(--line-primary) 100%)`,
             }}
           />
           <div className="grid grid-cols-8 num text-[10px] pt-0.5">
@@ -321,7 +289,7 @@ export function SettingsView({
                   onClick={() => onUpdate({ loopBreakerThreshold: n })}
                   className={`${align} cursor-pointer transition-colors`}
                   style={{
-                    color: isSelected ? '#d97706' : 'var(--fg-muted)',
+                    color: isSelected ? 'var(--accent-info)' : 'var(--fg-muted)',
                     fontWeight: isSelected ? 700 : 400,
                   }}
                 >
@@ -339,13 +307,12 @@ export function SettingsView({
           <div>
             <div>触发时提醒模型更换思路</div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-              关闭时仅在右侧面板标红显示
+              关闭时仅在面板标红显示
             </div>
           </div>
           <ToggleSwitch
             label="触发时提醒模型更换思路"
             checked={settings.loopBreakerInjectHint}
-            accent="#f59e0b"
             onChange={(v) => onUpdate({ loopBreakerInjectHint: v })}
           />
         </div>
@@ -353,15 +320,7 @@ export function SettingsView({
 
       {/* 3. 上下文阈值与刷新频率 */}
       <div className="card p-4 space-y-3.5">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0"
-            style={{ background: 'rgba(99, 102, 241, 0.14)', color: '#6366f1' }}
-          >
-            <Gauge size={15} />
-          </span>
-          <div className="font-semibold">上下文阈值与刷新</div>
-        </div>
+        <div className="font-semibold">上下文阈值与刷新</div>
 
         <div className="grid grid-cols-2 gap-2.5">
           <PctStepper
@@ -369,8 +328,7 @@ export function SettingsView({
             value={settings.contextWarnPct}
             min={40}
             max={Math.min(90, settings.contextDangerPct - 5)}
-            accent="#d97706"
-            tint="rgba(245, 158, 11, 0.08)"
+            accent="#f59e0b"
             onChange={(v) => onUpdate({ contextWarnPct: v })}
           />
           <PctStepper
@@ -379,23 +337,22 @@ export function SettingsView({
             min={Math.max(50, settings.contextWarnPct + 5)}
             max={95}
             accent="#ef4444"
-            tint="rgba(239, 68, 68, 0.08)"
             onChange={(v) => onUpdate({ contextDangerPct: v })}
           />
         </div>
 
-        <div className="pt-2 space-y-2" style={{ borderTop: '1px solid var(--line-subtle)' }}>
+        <div className="pt-2.5 space-y-2" style={{ borderTop: '1px solid var(--line-subtle)' }}>
           <div className="flex items-center justify-between">
             <span style={{ color: 'var(--fg-secondary)' }}>自动刷新频率</span>
-            <span className="num text-[11px] font-medium" style={{ color: '#6366f1' }}>
+            <span className="num text-[11px]" style={{ color: 'var(--fg-muted)' }}>
               每 {(settings.refreshIntervalMs / 1000).toFixed(0)} 秒
             </span>
           </div>
           <div
-            className="grid grid-cols-5 p-0.5 rounded-xl gap-0.5"
+            className="grid grid-cols-5 p-0.5 rounded-lg gap-0.5"
             style={{
-              background: 'rgba(99, 102, 241, 0.09)',
-              border: '1px solid rgba(99, 102, 241, 0.2)',
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--line-subtle)',
             }}
           >
             {REFRESH_OPTIONS.map((opt) => {
@@ -405,9 +362,9 @@ export function SettingsView({
                   key={opt.ms}
                   type="button"
                   onClick={() => onUpdate({ refreshIntervalMs: opt.ms })}
-                  className="py-1.5 rounded-lg num text-xs font-medium cursor-pointer transition-colors"
+                  className="py-1.5 rounded-md num text-xs font-medium cursor-pointer transition-colors"
                   style={{
-                    background: active ? '#6366f1' : 'transparent',
+                    background: active ? '#3b82f6' : 'transparent',
                     color: active ? '#ffffff' : 'var(--fg-secondary)',
                   }}
                 >
@@ -422,18 +379,10 @@ export function SettingsView({
       {/* 4. 版本与更新 */}
       <div className="card p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0"
-              style={{ background: 'rgba(16, 185, 129, 0.14)', color: '#10b981' }}
-            >
-              <Sparkles size={15} />
-            </span>
-            <div>
-              <div className="font-semibold">版本与更新</div>
-              <div className="num text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-                agy-trace v{version}
-              </div>
+          <div>
+            <div className="font-semibold">版本与更新</div>
+            <div className="num text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
+              agy-trace v{version}
             </div>
           </div>
 
@@ -441,11 +390,11 @@ export function SettingsView({
             type="button"
             onClick={onCheckUpdate}
             disabled={checkingUpdate}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50"
             style={{
-              background: 'rgba(16, 185, 129, 0.14)',
-              color: '#059669',
-              border: '1px solid rgba(16, 185, 129, 0.35)',
+              background: 'var(--bg-subtle)',
+              color: 'var(--fg-primary)',
+              border: '1px solid var(--line-primary)',
             }}
           >
             <RefreshCw size={12} className={checkingUpdate ? 'animate-spin' : ''} />
@@ -460,7 +409,7 @@ export function SettingsView({
               background: updateInfo.hasUpdate
                 ? 'rgba(16, 185, 129, 0.12)'
                 : 'var(--bg-subtle)',
-              color: updateInfo.hasUpdate ? '#059669' : 'var(--fg-secondary)',
+              color: updateInfo.hasUpdate ? '#10b981' : 'var(--fg-secondary)',
             }}
           >
             <span className="truncate">
@@ -490,13 +439,12 @@ export function SettingsView({
           <div>
             <div>自动检查更新</div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-              开启后仅在检查版本时访问 GitHub Releases
+              仅在检查版本时访问 GitHub Releases
             </div>
           </div>
           <ToggleSwitch
             label="自动检查更新"
             checked={settings.autoCheckUpdate}
-            accent="#10b981"
             onChange={(v) => onUpdate({ autoCheckUpdate: v })}
           />
         </div>

@@ -242,7 +242,40 @@ function loadSessionTurns(
   if (db && db.generations.length > 0) {
     const turns = buildTurnsFromDb(db.generations, fallbackUpdatedMs);
     const lastCtxGen = [...db.generations].reverse().find((g) => g.context && g.context.maxTokens > 0);
+    const lastGen = db.generations[db.generations.length - 1];
+    const lastGenMaxStep = lastGen.stepIndices.length > 0 ? Math.max(...lastGen.stepIndices) : -1;
+    const checkpoint = transcript?.lastCheckpoint ?? null;
+    const compactedAfterLastGen = Boolean(checkpoint && checkpoint.stepIndex > lastGenMaxStep);
+
     if (lastCtxGen?.context) {
+      if (compactedAfterLastGen && checkpoint) {
+        // 刚刚完成 /compact 尚未发起新请求时，用固定系统开销 + 摘要估算当前上下文
+        const latestCatsGen = [...db.generations]
+          .reverse()
+          .find((g) => g.context && g.context.categories.length > 0);
+        const fixedCats = (latestCatsGen?.context?.categories ?? []).filter(
+          (c) => !/chat\s*messages/i.test(c.label),
+        );
+        const fixedSum = fixedCats.reduce((acc, c) => acc + c.tokens, 0);
+        const summaryTokens = checkpoint.outputTokens;
+        const postCompactCategories: ContextCategory[] = [
+          ...fixedCats,
+          ...(summaryTokens > 0 ? [{ label: 'Compaction Summary', tokens: summaryTokens }] : []),
+        ];
+        const postCompactUsed = Math.min(
+          lastCtxGen.context.maxTokens,
+          fixedSum + summaryTokens,
+        );
+        return {
+          dataSource: 'db',
+          turns,
+          transcript,
+          contextUsed: postCompactUsed,
+          contextMax: lastCtxGen.context.maxTokens,
+          contextCategories: postCompactCategories,
+        };
+      }
+
       return {
         dataSource: 'db',
         turns,
@@ -253,12 +286,18 @@ function loadSessionTurns(
       };
     }
     const last = turns[turns.length - 1];
+    const maxTokens = last ? inferContextMaxTokens(last.model) : 1_000_000;
     return {
       dataSource: 'db',
       turns,
       transcript,
-      contextUsed: last ? last.inputTokens + last.cacheReadTokens : 0,
-      contextMax: last ? inferContextMaxTokens(last.model) : 1_000_000,
+      contextUsed:
+        compactedAfterLastGen && checkpoint
+          ? checkpoint.outputTokens
+          : last
+            ? last.inputTokens + last.cacheReadTokens
+            : 0,
+      contextMax: maxTokens,
       contextCategories: [],
     };
   }
@@ -266,11 +305,17 @@ function loadSessionTurns(
   if (transcript && transcript.plannerSteps.length > 0) {
     const turns = buildTurnsFromTranscript(transcript);
     const last = turns[turns.length - 1];
+    const lastPlannerStep = transcript.plannerSteps[transcript.plannerSteps.length - 1];
+    const checkpoint = transcript.lastCheckpoint;
+    const compactedAfterLast = Boolean(checkpoint && checkpoint.stepIndex > lastPlannerStep.stepIndex);
     return {
       dataSource: 'transcript',
       turns,
       transcript,
-      contextUsed: last.inputTokens + last.cacheReadTokens,
+      contextUsed:
+        compactedAfterLast && checkpoint
+          ? checkpoint.outputTokens
+          : last.inputTokens + last.cacheReadTokens,
       contextMax: inferContextMaxTokens(last.model),
       contextCategories: [],
     };

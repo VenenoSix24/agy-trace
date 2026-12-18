@@ -150,8 +150,8 @@ export function handleHookEvent(
         if (selected.has('turnTokens') && turnTotal > 0) {
           parts.push(
             isIcon
-              ? `📝 本条 ${formatCompactTokens(turnTotal)}`
-              : `本条 ${formatCompactTokens(turnTotal)}`,
+              ? `📝 用量 ${formatCompactTokens(turnTotal)}`
+              : `用量 ${formatCompactTokens(turnTotal)}`,
           );
         }
 
@@ -162,7 +162,7 @@ export function handleHookEvent(
                 systemMessage: {
                   systemMessage: '',
                   metadata: {
-                    user_markdown: `> ${parts.join('  ｜  ')}`,
+                    user_markdown: `\`${parts.join(' · ')}\``,
                   },
                 },
               },

@@ -148,28 +148,15 @@ export function ContextRingCard({
           <button
             type="button"
             onClick={onCompact}
-            disabled={!canCompact}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed hover:brightness-105 active:scale-[0.98]"
-            style={
-              level === 'danger'
-                ? {
-                    background: 'linear-gradient(135deg, #f87171, #ef4444)',
-                    color: '#ffffff',
-                    border: '1px solid transparent',
-                  }
-                : level === 'warn'
-                  ? {
-                      background: 'rgba(245, 158, 11, 0.14)',
-                      color: '#d97706',
-                      border: '1px solid rgba(245, 158, 11, 0.38)',
-                    }
-                  : {
-                      background:
-                        'linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(99, 102, 241, 0.14))',
-                      color: 'var(--accent-info)',
-                      border: '1px solid rgba(99, 102, 241, 0.3)',
-                    }
-            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-all cursor-pointer shadow-xs hover:brightness-105 active:scale-[0.98]"
+            style={{
+              background:
+                level === 'danger'
+                  ? '#ef4444'
+                  : level === 'warn'
+                    ? '#f59e0b'
+                    : '#3b82f6',
+            }}
           >
             <Minimize2 size={13} />
             <span>压缩上下文</span>
