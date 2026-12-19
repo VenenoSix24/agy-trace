@@ -282,3 +282,31 @@ h2 { font-size: .8125rem; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.data-notice {
+  color: var(--fg-secondary);
+  font-size: .75rem;
+  border-inline-start: 2px solid var(--accent-warn);
+  padding-inline-start: 8px;
+}
+
+.trend { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
+.plot { display: flex; gap: 12px; padding: 6px 6px 6px 0; }
+.plot-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-block: -7px;
+  color: var(--fg-muted);
+  font-size: .6875rem;
+  font-variant-numeric: tabular-nums;
+}
+.plot-area { position: relative; flex: 1; height: clamp(65px, 22cqi, 110px); }
+[data-density="compact"] .plot-area { height: 52px; }
+.plot-area svg, .plot-area input { position: absolute; inset: 0; width: 100%; height: 100%; }
+.plot-area input { cursor: crosshair; opacity: 0; margin: 0; }
+.plot-area:focus-within { outline: 2px solid var(--accent-info); outline-offset: 4px; }
+.cursor-line { position: absolute; height: 100%; border-left: 1px dashed currentColor; opacity: .6; }
+.plot-dot { position: absolute; transform: translate(-50%, -50%); width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
+.plot-dot[data-active="true"] { width: 10px; height: 10px; border: 2px solid var(--bg-card); box-shadow: 0 0 0 1px currentColor; }
