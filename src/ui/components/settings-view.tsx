@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Copy, ExternalLink, Minus, Plus, RefreshCw } from 'lucide-react';
+import { UsageGuide } from './usage-guide';
 import { StatusOptions } from './status-options';
 import type {
   TraceSettings,
@@ -15,7 +16,7 @@ interface SettingsViewProps {
   onUpdate: (patch: Partial<TraceSettings>) => void;
   onCheckUpdate: () => void;
   onCopyUpdateCmd: () => void;
-  onOpenRelease: (url: string) => void;
+  onOpenLink: (url: string) => void;
 }
 
 const REFRESH_OPTIONS = [
@@ -123,7 +124,7 @@ export function SettingsView({
   onClearToolStats,
   onCheckUpdate,
   onCopyUpdateCmd,
-  onOpenRelease,
+  onOpenLink,
 }: SettingsViewProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const thresholdPct = ((settings.loopBreakerThreshold - 3) / (10 - 3)) * 100;
@@ -295,7 +296,8 @@ export function SettingsView({
         )}
       </div>
 
-      {/* 4. 版本与更新 */}
+      <UsageGuide onOpen={onOpenLink} />
+
       <div className="card inset space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -342,7 +344,7 @@ export function SettingsView({
               {updateInfo.hasUpdate && updateInfo.releaseUrl && (
                 <button
                   type="button"
-                  onClick={() => onOpenRelease(updateInfo.releaseUrl)}
+                  onClick={() => onOpenLink(updateInfo.releaseUrl)}
                   className="inline-flex items-center gap-1 font-medium shrink-0 cursor-pointer underline"
                 >
                   <span>发布页</span>

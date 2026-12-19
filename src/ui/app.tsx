@@ -122,7 +122,7 @@ export function App() {
           onUpdate={(patch) => void updateSettings(patch)}
           onCheckUpdate={() => void checkUpdate(true)}
           onCopyUpdateCmd={() => void copyUpdateCommand()}
-          onOpenRelease={(url) => void openExternalUrl(url)}
+          onOpenLink={(url) => void openExternalUrl(url)}
         />
       )}
     </div>
