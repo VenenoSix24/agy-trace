@@ -54,7 +54,7 @@ export interface TranscriptData {
   firstUserPrompt: string;
   toolCounts: Map<string, number>;
   lastUpdatedMs: number;
-  lastCheckpoint: TranscriptCheckpoint | null;
+  checkpoints: TranscriptCheckpoint[];
 }
 
 interface CachedTranscript {
@@ -180,7 +180,7 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
   let turnStart = prior?.turnStart ?? 0;
   let userTurns = prior?.userTurns ?? 0;
   let firstUserPrompt = prior?.firstUserPrompt ?? '';
-  let lastCheckpoint = prior?.lastCheckpoint ?? null;
+  const checkpoints = prior?.checkpoints.slice() ?? [];
 
   for (const step of rawSteps) {
     const type = String(step.type || '');
@@ -190,11 +190,11 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
     if (type === 'CHECKPOINT') {
       const createdAtMs =
         typeof step.created_at === 'string' ? Date.parse(step.created_at) || mtimeMs : mtimeMs;
-      lastCheckpoint = {
+      checkpoints.push({
         stepIndex: typeof step.step_index === 'number' ? step.step_index : -1,
         outputTokens: tokenCount(step.output_tokens),
         createdAtMs,
-      };
+      });
       continue;
     }
     if (type === 'USER_INPUT') {
@@ -244,7 +244,7 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
     firstUserPrompt,
     toolCounts,
     lastUpdatedMs: mtimeMs,
-    lastCheckpoint,
+    checkpoints,
   };
 
   return { data, lastIndex, appendable: appendable && !incomplete };

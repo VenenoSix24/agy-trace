@@ -64,7 +64,16 @@ export interface NodeEvent {
   detail: string;
 }
 
+export interface CompressionStats {
+  count: number;
+  summaryTokens: number | null;
+  window?: { before: number; after: number };
+}
+
 export interface ToolStat {
+  timedCalls: number;
+  totalDurationMs: number;
+  countOnly: boolean;
   name: string;
   calls: number;
   failures: number;
@@ -155,6 +164,8 @@ export interface SessionSnapshot {
   requestCount: number;
   turns: TurnStat[];
   events: NodeEvent[];
+  compression: CompressionStats | null;
+  performanceChanges: string[];
   loopAlert: LoopAlertState | null;
   tools: ToolStat[];
   availableSessions: SessionSummaryItem[];

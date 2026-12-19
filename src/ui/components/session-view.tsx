@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import type { SessionSnapshot, SessionSummaryItem } from '../../shared/types';
 import { formatDurationMs } from '../utils/format';
+import { ToolAnalysis } from './tool-analysis';
+import { SessionInsights } from './session-insights';
 import { SessionTimeline } from './session-timeline';
 import { PerformanceTrend } from './performance-trend';
 import { MetricStrip } from './metric-strip';
@@ -39,7 +41,6 @@ export function SessionView({
   onCompact,
   onClearLoopAlert,
 }: SessionViewProps) {
-  const [toolsExpanded, setToolsExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isRunning = snapshot.live.phase !== 'idle';
@@ -138,7 +139,8 @@ export function SessionView({
       {stale && <p role="status" className="data-notice">刷新失败，当前显示上次读取的数据。</p>}
       {snapshot.dataSource === 'empty' ? (
         <div className="card p-5 text-center muted" role="status">
-          暂无模型调用数据。发送消息后，统计将在这里更新。
+          <p>暂无模型调用数据。发送消息后，统计将在这里更新。</p>
+          <button type="button" className="link-button" onClick={onCompact}>复制压缩命令</button>
         </div>
       ) : (
         <>
@@ -158,9 +160,13 @@ export function SessionView({
         </>
       )}
 
+      {snapshot.performanceChanges?.map(change => (
+        <p className="data-notice" key={change}>{change}</p>
+      ))}
+
       {/* 掉缓存 / 上下文压缩节点（有事件才显示） */}
       {nonLoopEvents.length > 0 && (
-        <div className="card p-3.5 space-y-2">
+        <div className="card inset space-y-2">
           <div className="text-xs font-medium">关键节点</div>
           <div className="space-y-1.5">
             {nonLoopEvents.slice(0, 5).map((ev, idx) => {
@@ -168,7 +174,7 @@ export function SessionView({
               return (
                 <div
                   key={`${ev.type}-${ev.turn}-${idx}`}
-                  className="px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-[11px]"
+                  className="px-2.5 py-1.5 rounded-lg flex flex-wrap items-center justify-between gap-2 text-[11px]"
                   style={{ background: 'var(--bg-subtle)' }}
                 >
                   <span className="font-medium truncate" style={{ color }}>
@@ -184,43 +190,8 @@ export function SessionView({
         </div>
       )}
 
-      {/* 次级信息收敛：工具排行（可折叠） */}
-      {snapshot.tools.length > 0 && (
-        <div className="card overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setToolsExpanded((v) => !v)}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium cursor-pointer"
-          >
-            <span>工具耗时与失败（{snapshot.tools.length}）</span>
-            {toolsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </button>
-          {toolsExpanded && (
-            <div
-              className="px-3.5 pb-2.5 divide-y"
-              style={{ borderTop: '1px solid var(--line-subtle)', borderColor: 'var(--line-subtle)' }}
-            >
-              {snapshot.tools.map((tool) => (
-                <div
-                  key={tool.name}
-                  className="py-1.5 flex items-center justify-between gap-2 text-[11px]"
-                  style={{ borderColor: 'var(--line-subtle)' }}
-                >
-                  <span className="num truncate">{tool.name}</span>
-                  <span className="num shrink-0" style={{ color: 'var(--fg-secondary)' }}>
-                    {tool.calls} 次
-                    {tool.avgDurationMs > 0 ? ` · ${formatDurationMs(tool.avgDurationMs)}` : ''}
-                    {tool.failures > 0 ? (
-                      <span style={{ color: 'var(--accent-danger)' }}> · 失败 {tool.failures}</span>
-                    ) : null}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
+      <SessionInsights snapshot={snapshot} />
+      <ToolAnalysis tools={snapshot.tools} />
       <SessionTimeline turns={snapshot.turns} events={nonLoopEvents} />
     </div>
   );
