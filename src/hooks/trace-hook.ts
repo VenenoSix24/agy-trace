@@ -15,7 +15,7 @@ import {
 import { sanitizeError, validConversationId } from '../server/local-data.js';
 import { getInlineMetrics, getRangeStartMs } from '../server/metrics.js';
 import { readHookTranscript, type TranscriptData } from '../server/transcript-reader.js';
-import { formatCompactTokens } from '../shared/format.js';
+import { statusMarkdown } from '../shared/status.js';
 
 // 官方 Lifecycle Hooks 入口（严格 Fail-Open，零外部请求）
 
@@ -78,32 +78,7 @@ function inlineStatus(
 ) {
   const metrics = getInlineMetrics(appDataDir, convId, settings, tr, turnStart);
   if (!metrics) return;
-  const selected = new Set(settings.inlineStatusMetrics);
-  const isIcon = settings.inlineStatusStyle === 'icon';
-  const parts: string[] = [];
-
-  if (selected.has('tps') && metrics.tps !== null) {
-    parts.push(isIcon ? `🚀 速度 ${metrics.tps} t/s` : `速度 ${metrics.tps} t/s`);
-  }
-  if (selected.has('ttft') && metrics.ttftMs !== null) {
-    const s = (metrics.ttftMs / 1000).toFixed(2);
-    parts.push(isIcon ? `⏳ 首字 ${s}s` : `首字 ${s}s`);
-  }
-  if (selected.has('cache') && metrics.cacheHitRate !== null) {
-    parts.push(isIcon ? `📦 缓存 ${metrics.cacheHitRate}%` : `缓存 ${metrics.cacheHitRate}%`);
-  }
-  if (selected.has('context')) {
-    parts.push(`${isIcon ? '📊 ' : ''}上下文 ${metrics.estimated ? '≈' : ''}${metrics.usedPct}%`);
-  }
-  if (selected.has('turnTokens') && metrics.total > 0) {
-    parts.push(
-      isIcon
-        ? `🪙 用量 ${formatCompactTokens(metrics.total)}`
-        : `用量 ${formatCompactTokens(metrics.total)}`,
-    );
-  }
-  if (!parts.length) return;
-  return '**`TRACE`** `' + parts.join(' · ') + '`';
+  return statusMarkdown(settings, metrics);
 }
 
 function resumePending(state: ConversationHookState) {

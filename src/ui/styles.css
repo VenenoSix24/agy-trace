@@ -310,3 +310,34 @@ h2 { font-size: .8125rem; font-weight: 600; }
 .cursor-line { position: absolute; height: 100%; border-left: 1px dashed currentColor; opacity: .6; }
 .plot-dot { position: absolute; transform: translate(-50%, -50%); width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
 .plot-dot[data-active="true"] { width: 10px; height: 10px; border: 2px solid var(--bg-card); box-shadow: 0 0 0 1px currentColor; }
+
+.status-options { display: grid; gap: 10px; }
+.status-options .segments { flex-wrap: wrap; }
+.status-options .segments button { flex-basis: 34px; }
+.metric-options { display: flex; gap: 6px; flex-wrap: wrap; }
+.metric-options button {
+  padding: 5px 9px;
+  border: 1px solid var(--line-primary);
+  border-radius: 7px;
+  color: var(--fg-secondary);
+}
+.metric-options [aria-pressed="true"] {
+  background: var(--surface-info);
+  border-color: color-mix(in srgb, var(--accent-info) 40%, transparent);
+  color: var(--accent-info);
+}
+.metric-options button:disabled { opacity: 1; }
+.status-preview {
+  padding: 10px;
+  background: var(--bg-subtle);
+  border-radius: 8px;
+  line-height: 2;
+}
+.status-preview code {
+  padding: 3px 5px;
+  border-radius: 4px;
+  color: var(--fg-primary);
+  background: var(--bg-card);
+  box-decoration-break: clone;
+  font-size: .6875rem;
+}

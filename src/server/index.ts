@@ -9,7 +9,7 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import type { TimeRange, TraceSettings } from '../shared/types.js';
+import { ALL_INLINE_METRICS, STATUS_STYLES, type TimeRange, type TraceSettings } from '../shared/types.js';
 import {
   createEmptyConversationState,
   updateHookStore,
@@ -192,10 +192,10 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
           type: 'object',
           properties: {
             inlineStatusEnabled: { type: 'boolean' },
-            inlineStatusStyle: { type: 'string', enum: ['icon', 'text'] },
+            inlineStatusStyle: { type: 'string', enum: [...STATUS_STYLES] },
             inlineStatusMetrics: {
               type: 'array',
-              items: { type: 'string', enum: ['tps', 'ttft', 'cache', 'context', 'turnTokens'] },
+              items: { type: 'string', enum: ALL_INLINE_METRICS },
             },
             loopBreakerThreshold: { type: 'integer', minimum: 3, maximum: 10 },
             loopBreakerInjectHint: { type: 'boolean' },
