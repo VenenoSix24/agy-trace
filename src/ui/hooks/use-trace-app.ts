@@ -1,3 +1,4 @@
+import { version as buildVersion } from '../../../package.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   App,
@@ -61,7 +62,7 @@ export function useTraceApp() {
   const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
-  const [version, setVersion] = useState('0.3.2');
+  const [version, setVersion] = useState(buildVersion);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -108,9 +109,10 @@ export function useTraceApp() {
         if (res?.snapshot && (!target || res.snapshot.conversationId === target)) {
           setSnapshot(res.snapshot);
           if (manual) flashNotice('已刷新');
-        } else if (manual || convId !== undefined) {
-          flashNotice('会话读取失败，请重试');
+          return true;
         }
+        if (manual || convId !== undefined) flashNotice('会话读取失败，请重试');
+        return false;
       } finally {
         if (pendingSnapshot.current === seq) pendingSnapshot.current = null;
         if (manual) window.setTimeout(() => setRefreshing(false), 300);
@@ -294,7 +296,7 @@ export function useTraceApp() {
   }, [callTool, flashNotice, selectedSessionId, snapshot?.conversationId]);
 
   useEffect(() => {
-    const app = new App({ name: 'agy-trace', version: '0.3.2' }, {});
+    const app = new App({ name: 'agy-trace', version: buildVersion }, {});
     appRef.current = app;
     let cancelled = false;
     let receivedInitial = false;
@@ -376,10 +378,30 @@ export function useTraceApp() {
 
   useEffect(() => {
     if (!connected || startupError || loading || activeTab !== 'session') return;
-    const timer = window.setInterval(() => {
-      void refreshSnapshot();
-    }, settings.refreshIntervalMs);
-    return () => window.clearInterval(timer);
+    const interval = settings.refreshIntervalMs;
+    let delay = interval;
+    let timer: number;
+    let stopped = false;
+    let polling = false;
+    const poll = async () => {
+      if (stopped || document.hidden || polling) return;
+      polling = true;
+      const ok = await refreshSnapshot();
+      polling = false;
+      delay = ok === false ? Math.min(delay * 2, 30000) : interval;
+      if (!stopped && !document.hidden) timer = window.setTimeout(poll, delay);
+    };
+    const visibilityChanged = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden) void poll();
+    };
+    if (!document.hidden) timer = window.setTimeout(poll, interval);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
   }, [activeTab, connected, startupError, loading, refreshSnapshot, settings.refreshIntervalMs]);
 
   const handleSelectSession = useCallback(

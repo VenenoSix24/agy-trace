@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   ContextCategory,
@@ -72,10 +72,30 @@ function toToolStats(records: Record<string, ToolRecord>, fallbackCounts?: Map<s
 interface DiscoveredSession {
   id: string;
   updatedAtMs: number;
+  revision: string;
+}
+
+function inspectSession(root: string, id: string, advanced: boolean, hasLog = true): DiscoveredSession | null {
+  const db = advanced ? safeDatabasePath(root, id) : null;
+  const log = hasLog ? getTranscriptPath(root, id) : null;
+  const files = [db, db && db + '-wal', log];
+  let updatedAtMs = 0;
+  const revision = files.map((file) => {
+    if (!file) return '';
+    try {
+      const st = lstatSync(file, { throwIfNoEntry: false });
+      if (!st?.isFile()) return '';
+      updatedAtMs = Math.max(updatedAtMs, st.mtimeMs);
+      return [st.dev, st.ino, st.ctimeMs, st.mtimeMs, st.size].join(':');
+    } catch {
+      return '';
+    }
+  }).join('|');
+  return revision === '||' ? null : { id, updatedAtMs, revision };
 }
 
 export function discoverSessions(appDataDir: string, limit = 60, advancedMetrics = true): DiscoveredSession[] {
-  const found = new Map<string, number>();
+  const databases = new Set<string>();
 
   function listFiles(name: string) {
     const dir = join(appDataDir, name);
@@ -88,32 +108,14 @@ export function discoverSessions(appDataDir: string, limit = 60, advancedMetrics
 
   if (advancedMetrics) {
     for (const name of listFiles('conversations')) {
-      if (!name.endsWith('.db')) continue;
-      const id = name.slice(0, -3);
-      const file = safeDatabasePath(appDataDir, id);
-      if (!file) continue;
-      try {
-        const db = statSync(file);
-        const wal = lstatSync(file + '-wal', { throwIfNoEntry: false });
-        found.set(id, Math.max(db.mtimeMs, wal?.mtimeMs || 0));
-      } catch {
-        continue;
-      }
+      if (name.endsWith('.db')) databases.add(name.slice(0, -3));
     }
   }
+  const logs = new Set(listFiles('brain'));
+  const found = new Set([...databases, ...logs]);
 
-  for (const id of listFiles('brain')) {
-    const file = getTranscriptPath(appDataDir, id);
-    if (!file) continue;
-    try {
-      found.set(id, Math.max(found.get(id) || 0, statSync(file).mtimeMs));
-    } catch {
-      continue;
-    }
-  }
-
-  return Array.from(found.entries())
-    .map(([id, updatedAtMs]) => ({ id, updatedAtMs }))
+  return Array.from(found, (id) => inspectSession(appDataDir, id, databases.has(id), logs.has(id)))
+    .filter((item): item is DiscoveredSession => item !== null)
     .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
     .slice(0, limit);
 }
@@ -470,12 +472,13 @@ export function buildSessionSnapshot(
   metaMap?: Map<string, ConversationMeta>,
 ): SessionSnapshot {
   const hookStore = loadHookStore(dataDir);
-  const discovered = discoverSessions(appDataDir, includeSessionList ? 20 : 8, settings.advancedMetrics);
-
   let targetId =
     requestedConversationId && validConversationId(requestedConversationId)
       ? requestedConversationId
       : '';
+  const discovered = targetId && !includeSessionList
+    ? [inspectSession(appDataDir, targetId, settings.advancedMetrics)].filter((s): s is DiscoveredSession => !!s)
+    : discoverSessions(appDataDir, includeSessionList ? 20 : 8, settings.advancedMetrics);
   if (!targetId) {
     // 优先级：1) 正在运行的对话 2) Hook 最近真实触发的对话 3) 真实最后发言时间最新的对话
     const runningId = metaMap
@@ -655,6 +658,35 @@ function toolsInRange(store: HookStoreData, start: number, end: number) {
   return records;
 }
 
+const overviewCache = new Map<string, { revision: string; turns: TurnStat[] }>();
+let cachedTurns = 0;
+
+function overviewTurns(root: string, session: DiscoveredSession, settings: TraceSettings) {
+  const key = join(root, session.id);
+  const cached = overviewCache.get(key);
+  if (cached?.revision === session.revision) return cached.turns;
+
+  const [db, , log] = session.revision.split('|');
+  const transcript = log ? readTranscript(root, session.id, 'reuse') : null;
+  const loaded = loadSessionTurns(root, session.id, session.updatedAtMs,
+    db ? settings : { ...settings, advancedMetrics: false }, transcript);
+  const { turns } = loaded;
+  if (cached) {
+    cachedTurns -= cached.turns.length;
+    overviewCache.delete(key);
+  }
+  if ((db && loaded.dataSource !== 'db' && loaded.dataSource !== 'mixed') ||
+      (log && !loaded.transcript) || !turns.length || turns.length > 50000) return turns;
+  while (cachedTurns + turns.length > 50000 || overviewCache.size >= 2048) {
+    const [oldest, entry] = overviewCache.entries().next().value!;
+    cachedTurns -= entry.turns.length;
+    overviewCache.delete(oldest);
+  }
+  overviewCache.set(key, { revision: session.revision, turns });
+  cachedTurns += turns.length;
+  return turns;
+}
+
 /** 聚合跨会话用量总览（支持 总计 / 今日 / 本周 / 本月） */
 export function buildOverviewSummary(
   appDataDir: string,
@@ -672,9 +704,8 @@ export function buildOverviewSummary(
 
   for (const s of sessions) {
     if (startMs > 0 && s.updatedAtMs < startMs) continue;
-    const loaded = loadSessionTurns(appDataDir, s.id, s.updatedAtMs, settings);
-    const filtered =
-      startMs > 0 ? loaded.turns.filter((t) => t.timestampMs >= startMs) : loaded.turns;
+    const turns = overviewTurns(appDataDir, s, settings);
+    const filtered = startMs > 0 ? turns.filter((t) => t.timestampMs >= startMs) : turns;
     if (filtered.length > 0) {
       sessionCount += 1;
       for (const turn of filtered) allTurns.push(turn);

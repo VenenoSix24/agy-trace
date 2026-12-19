@@ -47,8 +47,19 @@ export function SessionView({
 
   useEffect(() => {
     if (!isRunning) return;
-    const t = window.setInterval(() => setNowMs(Date.now()), 500);
-    return () => window.clearInterval(t);
+    let timer: number;
+    const syncTimer = () => {
+      window.clearInterval(timer);
+      if (document.hidden) return;
+      setNowMs(Date.now());
+      timer = window.setInterval(() => setNowMs(Date.now()), 500);
+    };
+    syncTimer();
+    document.addEventListener('visibilitychange', syncTimer);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncTimer);
+    };
   }, [isRunning]);
 
   const liveElapsedMs =

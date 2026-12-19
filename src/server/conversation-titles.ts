@@ -1,4 +1,4 @@
-// 通过官方公开 ConversationService 获取对话真实标题与运行状态
+import { validConversationId } from './local-data.js';
 
 export interface ConversationMeta {
   title: string;
@@ -11,21 +11,29 @@ export function localServerAddress(addr: string): string | null {
   return match[1].toLowerCase() === 'localhost' ? '127.0.0.1:' + match[2] : addr;
 }
 
-let cachedMap = new Map<string, ConversationMeta>();
-let cachedAtMs = 0;
-let cachedAddress = '';
+interface Conversation {
+  id?: string;
+  annotations?: { title?: string };
+  state?: { summary?: string; runState?: string };
+}
+
+const cache = new Map<string, { at: number; data: Map<string, ConversationMeta> }>();
 const CACHE_TTL_MS = 3000;
 
-export async function fetchConversationMetaMap(): Promise<Map<string, ConversationMeta>> {
+export async function fetchConversationMetaMap(id?: string): Promise<Map<string, ConversationMeta>> {
+  if (id && !validConversationId(id)) return new Map();
   const addr = localServerAddress(process.env.ANTIGRAVITY_LS_ADDRESS || '');
   const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
   if (!addr || !csrf) return new Map();
   const now = Date.now();
-  if (addr === cachedAddress && now - cachedAtMs < CACHE_TTL_MS) return cachedMap;
+  const key = addr + '/' + (id ?? '');
+  const cached = cache.get(key);
+  if (cached && now - cached.at < CACHE_TTL_MS) return cached.data;
+  const method = id ? 'GetConversation' : 'ListConversations';
 
   try {
     const res = await fetch(
-      `http://${addr}/product.v1.ConversationService/ListConversations`,
+      `http://${addr}/product.v1.ConversationService/${method}`,
       {
         method: 'POST',
         redirect: 'error',
@@ -34,20 +42,15 @@ export async function fetchConversationMetaMap(): Promise<Map<string, Conversati
           'Connect-Protocol-Version': '1',
           'x-antigravity-csrf-token': csrf,
         },
-        body: JSON.stringify({ pageSize: 50, includeArchived: true }),
+        body: JSON.stringify(id ? { conversationId: id } : { pageSize: 50, includeArchived: true }),
         signal: AbortSignal.timeout(250),
       },
     );
-    if (!res.ok) return new Map();
-    const data = (await res.json()) as {
-      conversations?: {
-        id?: string;
-        annotations?: { title?: string };
-        state?: { summary?: string; runState?: string };
-      }[];
-    };
+    if (!res.ok) return id ? fetchConversationMetaMap() : new Map();
+    const data = await res.json() as Conversation & { conversations?: Conversation[] };
+    if (id && data.id !== id) return fetchConversationMetaMap();
     const next = new Map<string, ConversationMeta>();
-    for (const c of data.conversations || []) {
+    for (const c of id ? [data] : data.conversations || []) {
       if (!c.id) continue;
       const title = (c.annotations?.title || c.state?.summary || '').trim();
       const isRunning = c.state?.runState === 'RUN_STATE_RUNNING';
@@ -55,10 +58,10 @@ export async function fetchConversationMetaMap(): Promise<Map<string, Conversati
         next.set(c.id, { title, isRunning });
       }
     }
-    cachedAddress = addr;
-    cachedMap = next;
-    cachedAtMs = now;
-    return cachedMap;
+    cache.delete(key);
+    if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+    cache.set(key, { at: now, data: next });
+    return next;
   } catch {
     return new Map();
   }
