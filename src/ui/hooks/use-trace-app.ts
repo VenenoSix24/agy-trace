@@ -129,12 +129,17 @@ export function useTraceApp() {
 
   const updateSettings = useCallback(
     async (patch: Partial<TraceSettings>) => {
-      setSettings((prev) => ({ ...prev, ...patch }));
+      const privacyChange = 'hideTitles' in patch || 'advancedMetrics' in patch;
+      if (!privacyChange) setSettings((prev) => ({ ...prev, ...patch }));
       const res = await callTool<{ settings?: TraceSettings }>('update_settings', patch);
       if (res?.settings) {
         setSettings(res.settings);
+        if (privacyChange) setSessions([]);
+        if ('advancedMetrics' in patch) setOverview(null);
         flashNotice('设置已保存');
         void refreshSnapshot();
+      } else if (privacyChange) {
+        flashNotice('设置未保存，请重试');
       }
     },
     [callTool, flashNotice, refreshSnapshot],
@@ -212,6 +217,15 @@ export function useTraceApp() {
       window.open(url, '_blank', 'noopener,noreferrer');
     }
   }, []);
+
+  const clearToolStats = useCallback(async () => {
+    const res = await callTool<{ cleared: boolean }>('clear_tool_stats', { confirmed: true });
+    if (!res?.cleared) return flashNotice('清理失败，请检查面板连接');
+    setOverview(null);
+    setSessions([]);
+    flashNotice('已清空插件工具统计和报错记录');
+    await refreshSnapshot();
+  }, [callTool, flashNotice, refreshSnapshot]);
 
   const clearLoopAlert = useCallback(async () => {
     const convId = snapshot?.conversationId || selectedSessionId;
@@ -325,6 +339,7 @@ export function useTraceApp() {
     triggerCompact,
     copyUpdateCommand,
     clearLoopAlert,
+    clearToolStats,
     checkUpdate,
     openExternalUrl,
   };

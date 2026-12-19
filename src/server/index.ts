@@ -11,6 +11,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { TimeRange, TraceSettings } from '../shared/types.js';
 import {
+  createEmptyConversationState,
   loadHookStore,
   loadSettings,
   resolveAppDataDir,
@@ -24,9 +25,8 @@ import {
   listAvailableSessions,
 } from './metrics.js';
 import { fetchConversationMetaMap } from './conversation-titles.js';
+import { validConversationId } from './local-data.js';
 import { checkForUpdate, readPluginMeta } from './updater.js';
-
-// Agy Trace MCP App 服务端（纯本地只读，零外部网络请求）
 
 const APP_URI = 'ui://agy-trace/app.html';
 const APP_MIME = 'text/html;profile=mcp-app';
@@ -117,6 +117,10 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     };
   });
 
+  const supportsApp = () => {
+    const extensions = server.getClientCapabilities()?.extensions;
+    return Boolean(extensions?.['io.modelcontextprotocol/ui'] || extensions?.['com.google.antigravity/ui']);
+  };
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
       {
@@ -198,14 +202,26 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
             contextDangerPct: { type: 'integer', minimum: 45, maximum: 98 },
             refreshIntervalMs: { type: 'integer', minimum: 1000, maximum: 15000 },
             autoCheckUpdate: { type: 'boolean' },
+            advancedMetrics: { type: 'boolean' },
+            hideTitles: { type: 'boolean' },
           },
+        },
+        _meta: { ui: { visibility: ['app'] } },
+      },
+      {
+        name: 'clear_tool_stats',
+        description: '清空插件累计的工具统计和报错记录',
+        inputSchema: {
+          type: 'object',
+          properties: { confirmed: { type: 'boolean' } },
+          required: ['confirmed'],
         },
         _meta: { ui: { visibility: ['app'] } },
       },
       {
         name: 'check_update',
         title: '检查插件更新',
-        description: '检查 GitHub 最新版本。',
+        description: '检查 npm 最新版本，必要时回退至 GitHub。',
         inputSchema: { type: 'object', properties: {} },
         _meta: { ui: { visibility: ['app'] } },
       },
@@ -221,30 +237,39 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
         },
         _meta: { ui: { visibility: ['app'] } },
       },
-    ],
+    ].filter((tool) => tool.name === 'open_trace' || supportsApp()),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const args = (req.params.arguments || {}) as Record<string, unknown>;
     const name = req.params.name;
 
+    if (name !== 'open_trace' && !supportsApp()) throw new Error('该操作仅在插件面板中可用');
+
+    const id = args.conversationId;
+    if (id !== undefined && id !== '' && (typeof id !== 'string' || !validConversationId(id))) {
+      throw new Error('会话 ID 无效');
+    }
+
     if (name === 'open_trace') {
       const settings = loadSettings(dataDir);
-      const convId = typeof args.conversationId === 'string' ? args.conversationId : undefined;
+      const convId = id || undefined;
       const view = args.view === 'overview' ? 'overview' : 'session';
       const metaMap = await fetchConversationMetaMap();
       // 首屏不扫全量历史 SQLite，列表改为下拉展开时按需懒加载
       const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false, metaMap);
+      const content = [{ type: 'text', text: formatSummaryText(snapshot) }];
+      if (!supportsApp()) return { content };
       const overview = view === 'overview' ? buildOverviewSummary(appDataDir, dataDir, 'day') : null;
       return {
-        content: [{ type: 'text', text: formatSummaryText(snapshot) }],
+        content,
         structuredContent: { view, snapshot, overview, settings, version: readPluginMeta().version },
       };
     }
 
     if (name === 'get_snapshot') {
       const settings = loadSettings(dataDir);
-      const convId = typeof args.conversationId === 'string' ? args.conversationId : undefined;
+      const convId = id || undefined;
       const metaMap = await fetchConversationMetaMap();
       const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false, metaMap);
       return {
@@ -298,11 +323,22 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       };
     }
 
-    if (name === 'reset_loop_alert') {
-      const convId = typeof args.conversationId === 'string' ? args.conversationId : '';
+    if (name === 'clear_tool_stats') {
+      if (args.confirmed !== true) throw new Error('需要在面板中确认清理');
       const store = loadHookStore(dataDir);
-      const target = convId || store.lastConversationId;
-      if (target && store.conversations[target]) {
+      store.globalTools = {};
+      for (const state of Object.values(store.conversations)) {
+        state.tools = {};
+        state.loop = createEmptyConversationState(state.lastUpdatedMs).loop;
+      }
+      saveHookStore(dataDir, store);
+      return { content: [{ type: 'text', text: 'ok' }], structuredContent: { cleared: true } };
+    }
+
+    if (name === 'reset_loop_alert') {
+      const store = loadHookStore(dataDir);
+      const target = id || store.lastConversationId;
+      if (target && Object.hasOwn(store.conversations, target)) {
         store.conversations[target].loop = {
           lastSignature: '',
           toolName: '',

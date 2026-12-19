@@ -14,6 +14,7 @@ import { SessionPicker } from './session-picker';
 interface SessionViewProps {
   snapshot: SessionSnapshot;
   sessions: SessionSummaryItem[];
+  hideTitles: boolean;
   selectedSessionId: string;
   canCompact: boolean;
   refreshing: boolean;
@@ -28,6 +29,7 @@ interface SessionViewProps {
 export function SessionView({
   snapshot,
   sessions,
+  hideTitles,
   selectedSessionId,
   canCompact,
   refreshing,
@@ -71,6 +73,7 @@ export function SessionView({
       <div className="space-y-1.5">
         <SessionPicker
           currentId={snapshot.conversationId}
+          hideTitles={hideTitles}
           currentTitle={snapshot.conversationTitle}
           isManualLocked={Boolean(selectedSessionId)}
           isRunning={isRunning}

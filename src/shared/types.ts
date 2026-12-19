@@ -21,6 +21,8 @@ export interface TraceSettings {
   contextDangerPct: number;
   refreshIntervalMs: number;
   autoCheckUpdate: boolean;
+  advancedMetrics: boolean;
+  hideTitles: boolean;
 }
 
 export const DEFAULT_SETTINGS: TraceSettings = {
@@ -33,6 +35,8 @@ export const DEFAULT_SETTINGS: TraceSettings = {
   contextDangerPct: 85,
   refreshIntervalMs: 3000,
   autoCheckUpdate: false,
+  advancedMetrics: true,
+  hideTitles: false,
 };
 
 export interface UpdateCheckResult {

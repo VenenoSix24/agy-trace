@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Copy, ExternalLink, Minus, Plus, RefreshCw } from 'lucide-react';
 import type {
   InlineStatusMetric,
@@ -11,6 +12,7 @@ interface SettingsViewProps {
   version: string;
   updateInfo: UpdateCheckResult | null;
   checkingUpdate: boolean;
+  onClearToolStats: () => void;
   onUpdate: (patch: Partial<TraceSettings>) => void;
   onCheckUpdate: () => void;
   onCopyUpdateCmd: () => void;
@@ -125,10 +127,12 @@ export function SettingsView({
   updateInfo,
   checkingUpdate,
   onUpdate,
+  onClearToolStats,
   onCheckUpdate,
   onCopyUpdateCmd,
   onOpenRelease,
 }: SettingsViewProps) {
+  const [confirmClear, setConfirmClear] = useState(false);
   const thresholdPct = ((settings.loopBreakerThreshold - 3) / (10 - 3)) * 100;
   const selectedSet = new Set(settings.inlineStatusMetrics);
 
@@ -403,6 +407,38 @@ export function SettingsView({
             })}
           </div>
         </div>
+      </div>
+
+      <div className="card p-4 space-y-3.5">
+        <div className="font-semibold">数据来源与隐私</div>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div>高级性能指标</div>
+            <div className="text-[11px] mt-1" style={{ color: 'var(--fg-muted)' }}>
+              只读使用本机会话数据库。关闭后仅使用日志和 Hooks 统计，部分指标与历史会话可能不可用。
+            </div>
+          </div>
+          <ToggleSwitch label="高级性能指标" checked={settings.advancedMetrics}
+            onChange={(advancedMetrics) => onUpdate({ advancedMetrics })} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span>隐藏面板中的对话标题</span>
+          <ToggleSwitch label="隐藏面板中的对话标题" checked={settings.hideTitles}
+            onChange={(hideTitles) => onUpdate({ hideTitles })} />
+        </div>
+        {confirmClear ? (
+          <div className="space-y-2">
+            <div>清空插件采集的工具次数、耗时和报错记录？此操作无法撤销。保留设置和 Antigravity 会话，日志中的调用次数仍可显示。</div>
+            <div className="flex gap-4">
+              <button type="button" onClick={() => setConfirmClear(false)}>取消</button>
+              <button type="button" style={{ color: 'var(--accent-danger)' }}
+                onClick={() => { setConfirmClear(false); onClearToolStats(); }}>确认清空</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" style={{ color: 'var(--accent-danger)' }}
+            onClick={() => setConfirmClear(true)}>清空插件工具统计和报错记录</button>
+        )}
       </div>
 
       {/* 4. 版本与更新 */}

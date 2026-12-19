@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { sanitizeError, validConversationId } from './local-data.js';
 import {
   ALL_INLINE_METRICS,
   DEFAULT_SETTINGS,
@@ -72,7 +73,7 @@ function readJsonSafe<T>(filePath: string, fallback: T): T {
 function writeJsonAtomic(filePath: string, value: unknown): void {
   mkdirSync(dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+  writeFileSync(tmp, JSON.stringify(value) + '\n', { mode: 0o600, flag: 'wx' });
   renameSync(tmp, filePath);
 }
 
@@ -98,6 +99,8 @@ export function clampSettings(raw: Partial<TraceSettings>): TraceSettings {
     : null;
 
   return {
+    advancedMetrics: raw.advancedMetrics !== false,
+    hideTitles: raw.hideTitles === true,
     inlineStatusEnabled:
       typeof raw.inlineStatusEnabled === 'boolean'
         ? raw.inlineStatusEnabled
@@ -160,8 +163,16 @@ export function createEmptyConversationState(nowMs: number): ConversationHookSta
 
 export function loadHookStore(dataDir: string): HookStoreData {
   const raw = readJsonSafe<Partial<HookStoreData>>(join(dataDir, 'hook-state.json'), {});
+  for (const state of Object.values(raw.conversations || {})) {
+    if (typeof state?.loop?.lastError === 'string' && state.loop.lastError) {
+      state.loop.lastError = sanitizeError(state.loop.lastError);
+    }
+  }
   return {
-    lastConversationId: typeof raw.lastConversationId === 'string' ? raw.lastConversationId : '',
+    lastConversationId:
+      typeof raw.lastConversationId === 'string' && validConversationId(raw.lastConversationId)
+        ? raw.lastConversationId
+        : '',
     conversations:
       raw.conversations && typeof raw.conversations === 'object' ? raw.conversations : {},
     globalTools: raw.globalTools && typeof raw.globalTools === 'object' ? raw.globalTools : {},

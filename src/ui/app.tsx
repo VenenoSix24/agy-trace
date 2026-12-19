@@ -36,6 +36,7 @@ export function App() {
     triggerCompact,
     copyUpdateCommand,
     clearLoopAlert,
+    clearToolStats,
     checkUpdate,
     openExternalUrl,
   } = useTraceApp();
@@ -99,6 +100,7 @@ export function App() {
       ) : activeTab === 'session' && snapshot ? (
         <SessionView
           snapshot={snapshot}
+          hideTitles={settings.hideTitles}
           sessions={sessions}
           selectedSessionId={selectedSessionId}
           canCompact={canMessage}
@@ -123,6 +125,7 @@ export function App() {
           version={version}
           updateInfo={updateInfo}
           checkingUpdate={checkingUpdate}
+          onClearToolStats={() => void clearToolStats()}
           onUpdate={(patch) => void updateSettings(patch)}
           onCheckUpdate={() => void checkUpdate(true)}
           onCopyUpdateCmd={() => void copyUpdateCommand()}

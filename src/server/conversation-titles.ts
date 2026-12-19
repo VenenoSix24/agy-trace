@@ -5,25 +5,29 @@ export interface ConversationMeta {
   isRunning: boolean;
 }
 
+export function localServerAddress(addr: string): string | null {
+  const match = /^(localhost|127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})$/i.exec(addr);
+  if (!match || Number(match[2]) > 65535) return null;
+  return match[1].toLowerCase() === 'localhost' ? '127.0.0.1:' + match[2] : addr;
+}
+
 let cachedMap = new Map<string, ConversationMeta>();
 let cachedAtMs = 0;
 const CACHE_TTL_MS = 3000;
 
 export async function fetchConversationMetaMap(): Promise<Map<string, ConversationMeta>> {
-  const now = Date.now();
-  if (now - cachedAtMs < CACHE_TTL_MS && cachedMap.size > 0) {
-    return cachedMap;
-  }
-
-  const addr = process.env.ANTIGRAVITY_LS_ADDRESS || 'localhost:5387';
+  const addr = localServerAddress(process.env.ANTIGRAVITY_LS_ADDRESS || '');
   const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
-  if (!csrf) return cachedMap;
+  if (!addr || !csrf) return new Map();
+  const now = Date.now();
+  if (now - cachedAtMs < CACHE_TTL_MS && cachedMap.size > 0) return cachedMap;
 
   try {
     const res = await fetch(
       `http://${addr}/product.v1.ConversationService/ListConversations`,
       {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           'Connect-Protocol-Version': '1',

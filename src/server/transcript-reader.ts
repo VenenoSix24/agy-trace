@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { localFile, validConversationId } from './local-data.js';
+import { readFileSync, statSync } from 'node:fs';
 
 // 解析公开会话日志 transcript.jsonl
 
@@ -49,13 +49,14 @@ export interface TranscriptData {
 const TRANSCRIPT_CACHE = new Map<string, { stamp: string; data: TranscriptData }>();
 const CACHE_LIMIT = 64;
 
-export function getTranscriptPath(appDataDir: string, conversationId: string): string {
-  return join(appDataDir, 'brain', conversationId, '.system_generated', 'logs', 'transcript.jsonl');
+export function getTranscriptPath(appDataDir: string, conversationId: string): string | null {
+  if (!validConversationId(conversationId)) return null;
+  return localFile(appDataDir, 'brain', conversationId, '.system_generated', 'logs', 'transcript.jsonl');
 }
 
 export function readTranscript(appDataDir: string, conversationId: string): TranscriptData | null {
   const filePath = getTranscriptPath(appDataDir, conversationId);
-  if (!existsSync(filePath)) return null;
+  if (!filePath) return null;
 
   let stamp = '';
   let mtimeMs = Date.now();
