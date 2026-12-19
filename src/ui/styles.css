@@ -348,3 +348,27 @@ h2 { font-size: .8125rem; font-weight: 600; }
 .usage-steps li::marker { color: var(--accent-info); }
 .usage-steps li + li { margin-top: 6px; }
 .usage-steps button { justify-self: start; }
+
+.timeline ol { padding: 0 var(--pad) 0 calc(var(--pad) + 5px); font-size: .75rem; }
+.timeline li { position: relative; padding: 0 0 var(--pad) 15px; }
+.timeline li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto -8px 0;
+  border-left: 1px solid var(--line-primary);
+}
+.timeline li::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 2px solid var(--plot-0);
+}
+.timeline li:first-child::after { background: var(--plot-0); }
+.timeline-entry { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); }
+.call-metrics { display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--fg-secondary); }
+.timeline-note { color: var(--accent-warn); margin-top: 6px; }

@@ -73,6 +73,9 @@ export interface ToolStat {
 }
 
 export interface TurnStat {
+  userTurn?: number;
+  recordedAtMs?: number;
+  toolRequests?: number;
   turnIndex: number;
   model: string;
   timestampMs: number;

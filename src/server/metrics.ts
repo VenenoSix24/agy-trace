@@ -16,7 +16,7 @@ import type {
 import { DEFAULT_SETTINGS } from '../shared/types.js';
 import { formatCompactTokens } from '../shared/format.js';
 import { readConversationDb, type DecodedGeneration } from './db-reader.js';
-import { getTranscriptPath, readTranscript, type TranscriptData } from './transcript-reader.js';
+import { getTranscriptPath, readTranscript, type TranscriptData, type TranscriptPlannerStep } from './transcript-reader.js';
 import { safeDatabasePath, validConversationId } from './local-data.js';
 import { loadHookStore, loadSettings, type HookStoreData, type ToolRecord } from './state-store.js';
 import type { ConversationMeta } from './conversation-titles.js';
@@ -181,6 +181,7 @@ function buildTurnsFromDb(gens: DecodedGeneration[], fallbackTimeMs: number): Tu
         turnIndex: i + 1,
         model: g.modelName || 'Unknown',
         timestampMs: g.timestampMs || fallbackTimeMs,
+        recordedAtMs: g.timestampMs || undefined,
         inputTokens: g.inputTokens,
         cacheReadTokens: g.cacheReadTokens,
         outputTokens: g.outputTokens,
@@ -289,6 +290,31 @@ function loadSessionTurns(
     dataSource, turns, transcript, contextUsed, contextMax, contextCategories,
     estimated: !context || Boolean(compacted), byStep, logged,
   };
+}
+
+function recentCalls({ turns, transcript, byStep }: ReturnType<typeof loadSessionTurns>): TurnStat[] {
+  const calls = turns.slice(-20).reverse();
+  if (!transcript || !calls.length) return calls;
+  const recent = new Set(calls);
+  const matches = new Map<TurnStat, TranscriptPlannerStep | null>();
+  for (const step of transcript.plannerSteps) {
+    const rows = byStep.get(step.stepIndex);
+    if (!rows) continue;
+    for (const row of rows) {
+      if (!recent.has(row)) continue;
+      matches.set(row, matches.has(row) || rows.length > 1 ? null : step);
+    }
+  }
+  return calls.map(call => {
+    const step = matches.get(call);
+    if (!step) return call;
+    return {
+      ...call,
+      userTurn: step.userTurn,
+      recordedAtMs: call.recordedAtMs ?? step.recordedAtMs,
+      toolRequests: step.toolNames.length,
+    };
+  });
 }
 
 export function getInlineMetrics(
@@ -606,9 +632,9 @@ export function buildSessionSnapshot(
       ...speed,
       lastTurnDurationMs: latestTurn?.durationMs ?? measuredDuration ?? null,
     },
-    turnCount: transcript?.userTurns || turns.length,
+    turnCount: transcript?.userTurns ?? 0,
     requestCount: turns.length,
-    turns: turns.slice(-20).reverse(),
+    turns: recentCalls(loaded),
     events,
     loopAlert,
     tools: toToolStats(hookState?.tools || {}, transcript?.toolCounts).slice(0, 10),

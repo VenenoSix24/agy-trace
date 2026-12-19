@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { SessionSnapshot, SessionSummaryItem } from '../../shared/types';
-import {
-  formatDurationMs,
-  formatPct,
-  formatTokens,
-  formatTps,
-} from '../utils/format';
+import { formatDurationMs } from '../utils/format';
+import { SessionTimeline } from './session-timeline';
 import { PerformanceTrend } from './performance-trend';
 import { MetricStrip } from './metric-strip';
 import { ContextRingCard } from './context-ring-card';
@@ -44,7 +40,6 @@ export function SessionView({
   onClearLoopAlert,
 }: SessionViewProps) {
   const [toolsExpanded, setToolsExpanded] = useState(false);
-  const [turnsExpanded, setTurnsExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isRunning = snapshot.live.phase !== 'idle';
@@ -101,7 +96,7 @@ export function SessionView({
         <div className="session-meta">
           <span title={snapshot.model} className="truncate">{snapshot.model}</span>
           <span>{phaseLabel}</span>
-          <span>{snapshot.turnCount} 轮 / {snapshot.requestCount} 次调用</span>
+          <span>{snapshot.turnCount > 0 && `${snapshot.turnCount} 轮 / `}{snapshot.requestCount} 次调用</span>
         </div>
       </div>
 
@@ -226,38 +221,7 @@ export function SessionView({
         </div>
       )}
 
-      {/* 次级信息收敛：近期调用明细（可折叠） */}
-      {snapshot.turns.length > 0 && (
-        <div className="card overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setTurnsExpanded((v) => !v)}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium cursor-pointer"
-          >
-            <span>近期调用明细（{snapshot.turns.length}）</span>
-            {turnsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </button>
-          {turnsExpanded && (
-            <div
-              className="px-3.5 pb-3 space-y-1.5"
-              style={{ borderTop: '1px solid var(--line-subtle)' }}
-            >
-              {snapshot.turns.map((t) => (
-                <div
-                  key={t.turnIndex}
-                  className="pt-2 flex items-center justify-between gap-2 text-[11px] num"
-                >
-                  <span style={{ color: 'var(--fg-secondary)' }}>#{t.turnIndex}</span>
-                  <span style={{ color: 'var(--fg-muted)' }}>
-                    首字 {formatDurationMs(t.ttftMs)} · {formatTps(t.tps)} t/s · 缓存{' '}
-                    {formatPct(t.cacheHitRate)} · 输出 {formatTokens(t.outputTokens)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <SessionTimeline turns={snapshot.turns} events={nonLoopEvents} />
     </div>
   );
 }
