@@ -25,7 +25,7 @@ export function MetricStrip({ speed, overview }: Props) {
     { label: '首字延迟', value: formatDurationMs(speed.latestTtftMs),
       detail: '均值 ' + formatDurationMs(speed.avgTtftMs), hint: '请求发出到首个 Token 的等待时间' },
     { label: '最近用时', value: formatDurationMs(speed.lastTurnDurationMs),
-      detail: '累计 ' + formatDurationMs(speed.totalModelTimeMs || null), hint: '模型用时包含首字等待与生成时间' },
+      detail: '累计 ' + formatDurationMs(speed.totalModelTimeMs || null), hint: '最近一次调用用时，优先使用模型记录，缺失时使用本次调用的实测用时' },
   ];
 
   return (

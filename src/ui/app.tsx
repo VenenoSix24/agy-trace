@@ -67,7 +67,7 @@ export function App() {
       {notice && (
         <div
           role="status"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[92%] px-3 py-1.5 rounded-xl text-[11px] font-medium text-center leading-snug"
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none w-max max-w-[92%] px-3 py-1.5 rounded-xl text-[11px] font-medium text-center leading-snug"
           style={{
             background: 'var(--bg-card)',
             color: 'var(--fg-primary)',

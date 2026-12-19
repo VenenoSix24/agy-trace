@@ -1,7 +1,8 @@
+import { ToolAnalysis } from './tool-analysis';
 import { MetricStrip } from './metric-strip';
 import { RefreshCw } from 'lucide-react';
 import type { OverviewSummary, TimeRange } from '../../shared/types';
-import { formatDurationMs, formatPct, formatTokens, formatTps } from '../utils/format';
+import { formatPct, formatTokens, formatTps } from '../utils/format';
 import { TokenBreakdownCard } from './token-breakdown-card';
 
 interface OverviewViewProps {
@@ -121,28 +122,7 @@ export function OverviewView({
               旧版工具记录没有日期，仅计入总计。
             </div>
           )}
-          {overview.tools.length > 0 && (
-            <div className="card inset space-y-2">
-              <div className="text-xs font-medium">工具耗时与失败率</div>
-              <div className="divide-y" style={{ borderColor: 'var(--line-subtle)' }}>
-                {overview.tools.map((t) => {
-                  const failRate = t.calls > 0 ? ((t.failures / t.calls) * 100).toFixed(1) : '0.0';
-                  return (
-                    <div
-                      key={t.name}
-                      className="py-1.5 flex items-center justify-between gap-2 text-[11px]"
-                      style={{ borderColor: 'var(--line-subtle)' }}
-                    >
-                      <span className="num truncate">{t.name}</span>
-                      <span className="num shrink-0" style={{ color: 'var(--fg-secondary)' }}>
-                        {t.calls} 次 · {t.avgDurationMs > 0 ? formatDurationMs(t.avgDurationMs) : '--'} · 失败 {failRate}%
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <ToolAnalysis tools={overview.tools} expanded />
         </>
       )}
     </div>

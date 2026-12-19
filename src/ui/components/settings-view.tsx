@@ -182,7 +182,7 @@ export function SettingsView({
               background: `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${thresholdPct}%, var(--line-primary) ${thresholdPct}%, var(--line-primary) 100%)`,
             }}
           />
-          <div className="relative h-4 num text-[10px]">
+          <div className="relative h-5 num text-[11px]">
             {THRESHOLD_TICKS.map((n, idx) => {
               const isSelected = settings.loopBreakerThreshold === n;
               const ratio = idx / (THRESHOLD_TICKS.length - 1);
@@ -191,7 +191,7 @@ export function SettingsView({
                   key={n}
                   type="button"
                   onClick={() => onUpdate({ loopBreakerThreshold: n })}
-                  className="absolute top-0 -translate-x-1/2 cursor-pointer transition-colors px-0.5"
+                  className="absolute top-0 -translate-x-1/2 whitespace-nowrap cursor-pointer transition-colors px-0.5"
                   style={{
                     left: `calc(8px + (100% - 16px) * ${ratio})`,
                     color: isSelected ? 'var(--accent-info)' : 'var(--fg-muted)',

@@ -83,6 +83,10 @@ test('多个工具乱序结束时恢复活动工具，跨日期仅汇总区间�
   assert.equal(stats('day').tools[0].failures, 1);
   assert.equal(stats('day').tools[0].avgDurationMs, 300);
   assert.equal(stats('week').tools[0].avgDurationMs, 170);
+  assert.equal(stats('week').tools[0].totalDurationMs, 340);
+  assert.equal(stats('week').tools[0].maxDurationMs, 300);
+  assert.equal(stats('week').tools[0].timedCalls, 2);
+  assert.equal(stats('week').tools[0].countOnly, false);
   assert.equal(stats('month').tools[0].calls, 2);
   assert.equal(stats('all').tools[0].calls, 7);
   assert.equal(stats('day').hasUndatedTools, true);
@@ -246,4 +250,19 @@ test('时间线按模型调用呈现，仅对已关联的用户输入和真实�
   assert.equal(latest.turns.length, 20);
   assert.equal(latest.turns[0].turnIndex, 26);
   assert.equal(latest.tokens.total, 1860);
+});
+
+test('日志追加压缩记录并回退时重新计数，只有日志的工具不推断耗时或失败率', (t) => {
+  const { append, snapshot } = setup(t);
+  const created_at = '2026-10-20T12:00:06.000Z';
+  const checkpoint = (step_index: number) => ({ type: 'CHECKPOINT', created_at, step_index, output_tokens: 200 });
+  append(user(0), { ...reply(1, 50, 0, 50), created_at, tool_calls: [{ name: 'read' }] }, checkpoint(2));
+  const initial = snapshot();
+  assert.equal(initial.tools[0].countOnly, true);
+  assert.equal(initial.tools[0].timedCalls, 0);
+  assert.deepEqual(initial.compression, { count: 1, summaryTokens: 200 });
+  append({ ...reply(3, 100, 800, 100), created_at }, checkpoint(4));
+  assert.equal(snapshot().compression?.count, 2);
+  append({ ...reply(2, 200, 0, 100), created_at });
+  assert.equal(snapshot().compression, null);
 });
