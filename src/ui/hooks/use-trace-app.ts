@@ -53,7 +53,6 @@ export function useTraceApp() {
   const noticeTimerRef = useRef<number | null>(null);
 
   const [connected, setConnected] = useState(false);
-  const [canMessage, setCanMessage] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('session');
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [range, setRange] = useState<TimeRange>('day');
@@ -330,9 +329,6 @@ export function useTraceApp() {
         if (cancelled) return;
         setConnected(true);
         syncHostTheme(app.getHostContext());
-        const caps = app.getHostCapabilities() as Record<string, unknown> | undefined;
-        setCanMessage(Boolean(caps?.message));
-
         // 仅在宿主未推送初始 toolresult 时立即兜底拉取当前会话与配置（总览页按需加载）
         if (cancelled || receivedInitial) return;
 
@@ -427,7 +423,6 @@ export function useTraceApp() {
   };
 
   return {
-    canMessage,
     activeTab,
     setActiveTab,
     selectedSessionId,

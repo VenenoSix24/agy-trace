@@ -107,6 +107,7 @@ export function clampSettings(raw: Partial<TraceSettings>): TraceSettings {
   return {
     advancedMetrics: raw.advancedMetrics !== false,
     hideTitles: raw.hideTitles === true,
+    compactLayout: raw.compactLayout === true,
     inlineStatusEnabled:
       typeof raw.inlineStatusEnabled === 'boolean'
         ? raw.inlineStatusEnabled
