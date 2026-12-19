@@ -7,6 +7,7 @@ interface ContextRingCardProps {
   usedTokens: number;
   maxTokens: number;
   usedPct: number;
+  estimated: boolean;
   level: 'normal' | 'warn' | 'danger';
   categories: ContextCategory[];
   canCompact: boolean;
@@ -31,6 +32,7 @@ export function ContextRingCard({
   usedTokens,
   maxTokens,
   usedPct,
+  estimated,
   level,
   categories,
   canCompact,
@@ -76,9 +78,9 @@ export function ContextRingCard({
   }, [level, usedPct]);
 
   const sortedCategories = useMemo(() => {
-    const sorted = [...categories].sort((a, b) => b.tokens - a.tokens).slice(0, 8);
+    const sorted = categories;
     const totalCat = sorted.reduce((sum, c) => sum + c.tokens, 0) || usedTokens || 1;
-    const maxCat = sorted[0]?.tokens || 1;
+    const maxCat = Math.max(1, ...sorted.map((c) => c.tokens));
     return sorted.map((c, idx) => ({
       ...c,
       color: CAT_COLORS[idx % CAT_COLORS.length],
@@ -92,7 +94,7 @@ export function ContextRingCard({
       <div className="flex items-center gap-4">
         <div
           className="relative w-[88px] h-[88px] shrink-0"
-          title={`当前上下文已用 ${usedPct}%，剩余 ${remainPct}%`}
+          title={`${estimated ? '估算' : '当前'}上下文已用 ${usedPct}%，剩余 ${remainPct}%`}
         >
           <svg width="88" height="88" viewBox="0 0 88 88" className="-rotate-90">
             <defs>
@@ -123,7 +125,7 @@ export function ContextRingCard({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="num text-[16px] font-semibold leading-none">{usedPct}%</span>
+            <span className="num text-[16px] font-semibold leading-none">{estimated ? '≈' : ''}{usedPct}%</span>
             <span className="text-[10px] mt-1" style={{ color: 'var(--fg-muted)' }}>
               余 {remainPct}%
             </span>
@@ -132,7 +134,7 @@ export function ContextRingCard({
 
         <div className="flex-1 min-w-0 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold">上下文空间</span>
+            <span className="text-xs font-semibold">上下文空间{estimated ? '（估算）' : ''}</span>
             <span
               className="text-[11px] font-medium px-2 py-0.5 rounded-full"
               style={{ background: badgeBg, color: badgeColor }}
@@ -188,7 +190,7 @@ export function ContextRingCard({
                     key={cat.label}
                     title={`${cat.label}: ${formatTokens(cat.tokens)} (${cat.sharePct}%)`}
                     style={{
-                      width: `${Math.max(2, cat.sharePct)}%`,
+                      width: `${cat.sharePct}%`,
                       background: cat.color,
                     }}
                   />

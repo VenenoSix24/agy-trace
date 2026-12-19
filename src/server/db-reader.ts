@@ -88,7 +88,7 @@ function fileStamp(dbPath: string): string {
   for (const suffix of ['', '-wal']) {
     try {
       const st = statSync(dbPath + suffix);
-      parts.push(`${st.mtimeMs}:${st.size}`);
+      parts.push(`${st.ino}:${st.ctimeMs}:${st.mtimeMs}:${st.size}`);
     } catch {
       parts.push('0:0');
     }

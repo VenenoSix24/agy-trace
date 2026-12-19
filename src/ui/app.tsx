@@ -26,6 +26,9 @@ export function App() {
     version,
     updateInfo,
     checkingUpdate,
+    retry,
+    startupError,
+    overviewError,
     loading,
     refreshing,
     notice,
@@ -43,7 +46,7 @@ export function App() {
 
   const handleTabChange = (next: ActiveTab) => {
     setActiveTab(next);
-    if (next === 'overview') void refreshOverview();
+    if (next === 'overview' && activeTab === 'overview') void refreshOverview();
     if (next === 'session') void refreshSnapshot();
   };
 
@@ -64,6 +67,7 @@ export function App() {
               <button
                 key={id}
                 type="button"
+                disabled={startupError || loading}
                 onClick={() => handleTabChange(id)}
                 className="px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
                 style={{
@@ -97,6 +101,11 @@ export function App() {
         <div className="card p-6 text-center text-xs" style={{ color: 'var(--fg-muted)' }}>
           正在读取本地会话数据…
         </div>
+      ) : startupError || (activeTab === 'session' && !snapshot) ? (
+        <div className="card p-6 text-center text-xs space-y-3">
+          <div>{startupError ? '无法连接插件或读取设置' : '无法读取当前会话'}</div>
+          <button type="button" onClick={retry}>重试</button>
+        </div>
       ) : activeTab === 'session' && snapshot ? (
         <SessionView
           snapshot={snapshot}
@@ -113,6 +122,7 @@ export function App() {
         />
       ) : activeTab === 'overview' ? (
         <OverviewView
+          error={overviewError}
           overview={overview}
           range={range}
           refreshing={refreshing}

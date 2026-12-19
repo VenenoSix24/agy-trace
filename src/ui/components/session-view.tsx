@@ -136,6 +136,7 @@ export function SessionView({
         usedTokens={snapshot.context.usedTokens}
         maxTokens={snapshot.context.maxTokens}
         usedPct={snapshot.context.usedPct}
+        estimated={snapshot.context.estimated}
         level={snapshot.context.level}
         categories={snapshot.context.categories}
         canCompact={canCompact}
@@ -176,7 +177,7 @@ export function SessionView({
 
         <div className="card p-3" title="最近一次模型调用总耗时（首字延迟 + 生成时间）">
           <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            本轮用时
+            最近用时
           </div>
           <div className="num text-[16px] font-semibold mt-1 leading-tight">
             {formatDurationMs(snapshot.speed.lastTurnDurationMs)}

@@ -164,7 +164,7 @@ export function SettingsView({
           <div>
             <div className="font-semibold">对话末尾状态条</div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-              新回复后附加 0-Token 指标
+              0-Token 状态条按整轮统计，包含工具调用前后的模型请求
             </div>
           </div>
           <ToggleSwitch
@@ -527,7 +527,7 @@ export function SettingsView({
           <div>
             <div>自动检查更新</div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--fg-muted)' }}>
-              仅在检查版本时访问 npm / GitHub
+              打开面板时检查，优先访问 npm，必要时访问 GitHub
             </div>
           </div>
           <ToggleSwitch

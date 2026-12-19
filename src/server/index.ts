@@ -12,11 +12,10 @@ import {
 import type { TimeRange, TraceSettings } from '../shared/types.js';
 import {
   createEmptyConversationState,
-  loadHookStore,
+  updateHookStore,
   loadSettings,
   resolveAppDataDir,
   resolvePluginDataDir,
-  saveHookStore,
   saveSettings,
 } from './state-store.js';
 import {
@@ -61,7 +60,7 @@ function formatSummaryText(
 ): string {
   const lines = [
     `模型: ${snapshot.model}`,
-    `上下文: ${snapshot.context.usedPct}% (${snapshot.context.usedTokens.toLocaleString()} / ${snapshot.context.maxTokens.toLocaleString()})`,
+    `上下文${snapshot.context.estimated ? '（估算）' : ''}: ${snapshot.context.usedPct}% (${snapshot.context.usedTokens.toLocaleString()} / ${snapshot.context.maxTokens.toLocaleString()})`,
     `总 Token: ${snapshot.tokens.total.toLocaleString()}（输出 ${snapshot.tokens.totalOutput.toLocaleString()}，输入 ${snapshot.tokens.totalInput.toLocaleString()}）`,
   ];
   if (snapshot.tokens.cacheHitRate !== null) {
@@ -117,6 +116,8 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     };
   });
 
+  let recentUpdate: Awaited<ReturnType<typeof checkForUpdate>> | undefined;
+  let checking: ReturnType<typeof checkForUpdate> | undefined;
   const supportsApp = () => {
     const extensions = server.getClientCapabilities()?.extensions;
     return Boolean(extensions?.['io.modelcontextprotocol/ui'] || extensions?.['com.google.antigravity/ui']);
@@ -222,7 +223,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
         name: 'check_update',
         title: '检查插件更新',
         description: '检查 npm 最新版本，必要时回退至 GitHub。',
-        inputSchema: { type: 'object', properties: {} },
+        inputSchema: { type: 'object', properties: { automatic: { type: 'boolean' } } },
         _meta: { ui: { visibility: ['app'] } },
       },
       {
@@ -263,7 +264,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const overview = view === 'overview' ? buildOverviewSummary(appDataDir, dataDir, 'day') : null;
       return {
         content,
-        structuredContent: { view, snapshot, overview, settings, version: readPluginMeta().version },
+        structuredContent: { view, selectedSessionId: convId || '', snapshot, overview, settings, version: readPluginMeta().version },
       };
     }
 
@@ -288,7 +289,16 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     }
 
     if (name === 'check_update') {
-      const update = await checkForUpdate();
+      const automatic = args.automatic === true;
+      if (automatic && !loadSettings(dataDir).autoCheckUpdate) {
+        return { content: [], structuredContent: {} };
+      }
+      const cached = automatic && recentUpdate && Date.now() - recentUpdate.checkedAtMs < 6 * 3600_000;
+      if (!cached) {
+        checking ??= checkForUpdate().finally(() => { checking = undefined; });
+        recentUpdate = await checking;
+      }
+      const update = recentUpdate;
       return {
         content: [{ type: 'text', text: 'ok' }],
         structuredContent: { update },
@@ -325,29 +335,26 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
 
     if (name === 'clear_tool_stats') {
       if (args.confirmed !== true) throw new Error('需要在面板中确认清理');
-      const store = loadHookStore(dataDir);
-      store.globalTools = {};
-      for (const state of Object.values(store.conversations)) {
-        state.tools = {};
-        state.loop = createEmptyConversationState(state.lastUpdatedMs).loop;
-      }
-      saveHookStore(dataDir, store);
+      updateHookStore(dataDir, (store) => {
+        store.globalTools = {};
+        store.dailyTools = {};
+        store.hasUndatedTools = false;
+        for (const state of Object.values(store.conversations)) {
+          state.tools = {};
+          state.loop = createEmptyConversationState(state.lastUpdatedMs).loop;
+        }
+      });
       return { content: [{ type: 'text', text: 'ok' }], structuredContent: { cleared: true } };
     }
 
     if (name === 'reset_loop_alert') {
-      const store = loadHookStore(dataDir);
-      const target = id || store.lastConversationId;
-      if (target && Object.hasOwn(store.conversations, target)) {
-        store.conversations[target].loop = {
-          lastSignature: '',
-          toolName: '',
-          count: 0,
-          lastError: '',
-          hintInjectedForSig: '',
-        };
-        saveHookStore(dataDir, store);
-      }
+      const target = updateHookStore(dataDir, (store) => {
+        const key = id || store.lastConversationId;
+        if (key && Object.hasOwn(store.conversations, key)) {
+          store.conversations[key].loop = createEmptyConversationState(Date.now()).loop;
+        }
+        return key;
+      });
       const settings = loadSettings(dataDir);
       const metaMap = await fetchConversationMetaMap();
       const snapshot = buildSessionSnapshot(

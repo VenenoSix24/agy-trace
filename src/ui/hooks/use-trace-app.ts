@@ -20,6 +20,7 @@ export type ActiveTab = 'session' | 'overview' | 'settings';
 
 interface InitialPayload {
   view?: 'session' | 'overview';
+  selectedSessionId?: string;
   snapshot?: SessionSnapshot;
   overview?: OverviewSummary;
   settings?: TraceSettings;
@@ -39,7 +40,15 @@ function syncHostTheme(ctx?: ReturnType<App['getHostContext']>): void {
 
 export function useTraceApp() {
   const appRef = useRef<App | null>(null);
-  const receivedInitialRef = useRef(false);
+  const requests = useRef({ snapshot: 0, overview: 0, sessions: 0 });
+  const pendingSnapshot = useRef<number | null>(null);
+  const selection = useRef('');
+  const confirmed = useRef(DEFAULT_SETTINGS);
+  const writes = useRef(Promise.resolve());
+  const lastWrite = useRef(0);
+  const [attempt, setAttempt] = useState(0);
+  const [startupError, setStartupError] = useState(false);
+  const [overviewError, setOverviewError] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
 
   const [connected, setConnected] = useState(false);
@@ -84,41 +93,55 @@ export function useTraceApp() {
 
   const refreshSnapshot = useCallback(
     async (convId?: string, manual = false) => {
+      if (!manual && convId === undefined && pendingSnapshot.current === requests.current.snapshot) return;
+      const seq = ++requests.current.snapshot;
+      pendingSnapshot.current = seq;
       if (manual) setRefreshing(true);
       try {
-        const target = convId !== undefined ? convId : selectedSessionId;
+        const target = convId ?? selection.current;
         const res = await callTool<{ snapshot?: SessionSnapshot }>(
           'get_snapshot',
           target ? { conversationId: target } : {},
         );
-        if (res?.snapshot) {
+        if (seq !== requests.current.snapshot) return;
+        setLoading(false);
+        if (res?.snapshot && (!target || res.snapshot.conversationId === target)) {
           setSnapshot(res.snapshot);
-          setLoading(false);
           if (manual) flashNotice('已刷新');
+        } else if (manual || convId !== undefined) {
+          flashNotice('会话读取失败，请重试');
         }
       } finally {
+        if (pendingSnapshot.current === seq) pendingSnapshot.current = null;
         if (manual) window.setTimeout(() => setRefreshing(false), 300);
       }
     },
-    [callTool, flashNotice, selectedSessionId],
+    [callTool, flashNotice],
   );
 
   const loadSessions = useCallback(async () => {
+    const seq = ++requests.current.sessions;
     const res = await callTool<{ sessions?: SessionSummaryItem[] }>('list_sessions');
-    if (res?.sessions) setSessions(res.sessions);
+    if (seq === requests.current.sessions && res?.sessions) setSessions(res.sessions);
   }, [callTool]);
 
   const refreshOverview = useCallback(
     async (nextRange?: TimeRange, manual = false) => {
+      const seq = ++requests.current.overview;
+      setOverviewError(false);
       if (manual) setRefreshing(true);
       try {
         const targetRange = nextRange ?? range;
         const res = await callTool<{ overview?: OverviewSummary }>('get_overview', {
           range: targetRange,
         });
-        if (res?.overview) {
+        if (seq !== requests.current.overview) return;
+        if (res?.overview?.range === targetRange) {
           setOverview(res.overview);
           if (manual) flashNotice('已刷新');
+        } else {
+          setOverviewError(true);
+          flashNotice('总览读取失败，请重试');
         }
       } finally {
         if (manual) window.setTimeout(() => setRefreshing(false), 300);
@@ -127,22 +150,49 @@ export function useTraceApp() {
     [callTool, flashNotice, range],
   );
 
+  const invalidateStats = useCallback(() => {
+    requests.current.sessions++;
+    requests.current.overview++;
+    requests.current.snapshot++;
+    setOverview(null);
+    setOverviewError(false);
+    setSessions([]);
+    void refreshSnapshot();
+  }, [refreshSnapshot]);
+
+  useEffect(() => {
+    if (activeTab !== 'overview') {
+      setOverview(null);
+      setOverviewError(false);
+      requests.current.overview++;
+    } else if (connected && !overview && !overviewError && !startupError) {
+      void refreshOverview();
+    }
+  }, [activeTab, overview, overviewError, refreshOverview, connected, startupError]);
+
   const updateSettings = useCallback(
-    async (patch: Partial<TraceSettings>) => {
-      const privacyChange = 'hideTitles' in patch || 'advancedMetrics' in patch;
-      if (!privacyChange) setSettings((prev) => ({ ...prev, ...patch }));
-      const res = await callTool<{ settings?: TraceSettings }>('update_settings', patch);
-      if (res?.settings) {
-        setSettings(res.settings);
-        if (privacyChange) setSessions([]);
-        if ('advancedMetrics' in patch) setOverview(null);
-        flashNotice('设置已保存');
-        void refreshSnapshot();
-      } else if (privacyChange) {
-        flashNotice('设置未保存，请重试');
-      }
+    (patch: Partial<TraceSettings>) => {
+      const seq = ++lastWrite.current;
+      const privacy = 'hideTitles' in patch || 'advancedMetrics' in patch;
+      if (!privacy && !('autoCheckUpdate' in patch)) setSettings((prev) => ({ ...prev, ...patch }));
+      writes.current = writes.current.then(async () => {
+        const res = await callTool<{ settings?: TraceSettings }>('update_settings', patch);
+        if (res?.settings) {
+          confirmed.current = res.settings;
+          if (privacy) invalidateStats();
+        } else {
+          flashNotice('设置未保存，请重试');
+        }
+        if (seq !== lastWrite.current) return;
+        setSettings(confirmed.current);
+        if (res?.settings) {
+          flashNotice('设置已保存');
+          if (!privacy) void refreshSnapshot();
+        }
+      });
+      return writes.current;
     },
-    [callTool, flashNotice, refreshSnapshot],
+    [callTool, flashNotice, refreshSnapshot, invalidateStats],
   );
 
   const copyText = useCallback(
@@ -154,18 +204,18 @@ export function useTraceApp() {
       } catch {
         // iframe 剪贴板受限时回退 execCommand
       }
+      const textarea = document.createElement('textarea');
       try {
-        const textarea = document.createElement('textarea');
         textarea.value = text;
         textarea.style.position = 'fixed';
         textarea.style.opacity = '0';
         document.body.appendChild(textarea);
         textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        flashNotice(okTip);
+        flashNotice(document.execCommand('copy') ? okTip : fallbackTip);
       } catch {
         flashNotice(fallbackTip);
+      } finally {
+        textarea.remove();
       }
     },
     [flashNotice],
@@ -191,7 +241,7 @@ export function useTraceApp() {
     async (manual = true) => {
       setCheckingUpdate(true);
       try {
-        const res = await callTool<{ update?: UpdateCheckResult }>('check_update');
+        const res = await callTool<{ update?: UpdateCheckResult }>('check_update', { automatic: !manual });
         if (res?.update) {
           setUpdateInfo(res.update);
           if (res.update.currentVersion) setVersion(res.update.currentVersion);
@@ -200,6 +250,8 @@ export function useTraceApp() {
             else if (res.update.hasUpdate) flashNotice(`发现新版本 v${res.update.latestVersion}`);
             else flashNotice('当前已是最新版本');
           }
+        } else if (manual) {
+          flashNotice('无法检查更新，请重试');
         }
       } finally {
         setCheckingUpdate(false);
@@ -207,6 +259,10 @@ export function useTraceApp() {
     },
     [callTool, flashNotice],
   );
+
+  useEffect(() => {
+    if (connected && settings.autoCheckUpdate) void checkUpdate(false);
+  }, [connected, settings.autoCheckUpdate, checkUpdate]);
 
   const openExternalUrl = useCallback(async (url: string) => {
     if (!url) return;
@@ -221,18 +277,17 @@ export function useTraceApp() {
   const clearToolStats = useCallback(async () => {
     const res = await callTool<{ cleared: boolean }>('clear_tool_stats', { confirmed: true });
     if (!res?.cleared) return flashNotice('清理失败，请检查面板连接');
-    setOverview(null);
-    setSessions([]);
+    invalidateStats();
     flashNotice('已清空插件工具统计和报错记录');
-    await refreshSnapshot();
-  }, [callTool, flashNotice, refreshSnapshot]);
+  }, [callTool, flashNotice, invalidateStats]);
 
   const clearLoopAlert = useCallback(async () => {
+    const seq = ++requests.current.snapshot;
     const convId = snapshot?.conversationId || selectedSessionId;
     const res = await callTool<{ snapshot?: SessionSnapshot }>('reset_loop_alert', {
       conversationId: convId,
     });
-    if (res?.snapshot) {
+    if (seq === requests.current.snapshot && res?.snapshot) {
       setSnapshot(res.snapshot);
       flashNotice('已清除提醒');
     }
@@ -241,22 +296,32 @@ export function useTraceApp() {
   useEffect(() => {
     const app = new App({ name: 'agy-trace', version: '0.3.2' }, {});
     appRef.current = app;
+    let cancelled = false;
+    let receivedInitial = false;
 
     app.ontoolresult = (result) => {
       const data = result?.structuredContent as InitialPayload | undefined;
-      if (!data) return;
-      receivedInitialRef.current = true;
-      if (data.view === 'overview') setActiveTab('overview');
-      if (data.snapshot) setSnapshot(data.snapshot);
-      if (data.overview) setOverview(data.overview);
-      if (data.settings) setSettings(data.settings);
+      if (cancelled || !data?.snapshot || !data.view) return;
+      receivedInitial = true;
+      requests.current.snapshot++;
+      requests.current.overview++;
+      requests.current.sessions++;
+      selection.current = data.selectedSessionId ?? '';
+      setSelectedSessionId(selection.current);
+      setSessions([]);
+      setStartupError(false);
+      setActiveTab(data.view);
+      setRange(data.overview?.range ?? 'day');
+      setSnapshot(data.snapshot);
+      setOverviewError(false);
+      setOverview(data.overview ?? null);
+      if (data.settings) setSettings(confirmed.current = data.settings);
       if (data.version) setVersion(data.version);
       setLoading(false);
     };
 
     app.onhostcontextchanged = (ctx) => syncHostTheme(ctx);
 
-    let cancelled = false;
     app
       .connect()
       .then(async () => {
@@ -267,52 +332,77 @@ export function useTraceApp() {
         setCanMessage(Boolean(caps?.message));
 
         // 仅在宿主未推送初始 toolresult 时立即兜底拉取当前会话与配置（总览页按需加载）
-        if (cancelled || receivedInitialRef.current) return;
+        if (cancelled || receivedInitial) return;
 
         const [snapRes, setRes] = await Promise.all([
           app.callServerTool({ name: 'get_snapshot', arguments: {} }).catch(() => null),
           app.callServerTool({ name: 'get_settings', arguments: {} }).catch(() => null),
         ]);
-        if (cancelled || receivedInitialRef.current) return;
+        if (cancelled || receivedInitial) return;
 
         const s = (snapRes?.structuredContent as { snapshot?: SessionSnapshot } | undefined)?.snapshot;
         const setData = setRes?.structuredContent as { settings?: TraceSettings; version?: string } | undefined;
+        setStartupError(!s || !setData?.settings);
         if (s) setSnapshot(s);
-        if (setData?.settings) setSettings(setData.settings);
+        if (setData?.settings) setSettings(confirmed.current = setData.settings);
         if (setData?.version) setVersion(setData.version);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        if (cancelled || receivedInitial) return;
+        setStartupError(true);
+        setLoading(false);
+      });
 
     return () => {
       cancelled = true;
+      appRef.current = null;
+      void app.close().catch(() => {});
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     };
-  }, []);
+  }, [attempt]);
+
+  const retry = () => {
+    if (!startupError) {
+      void refreshSnapshot(undefined, true);
+      return;
+    }
+    setConnected(false);
+    setLoading(true);
+    setStartupError(false);
+    setSnapshot(null);
+    setAttempt((n) => n + 1);
+  };
 
   useEffect(() => {
-    if (!connected || activeTab !== 'session') return;
+    if (!connected || startupError || loading || activeTab !== 'session') return;
     const timer = window.setInterval(() => {
       void refreshSnapshot();
     }, settings.refreshIntervalMs);
     return () => window.clearInterval(timer);
-  }, [activeTab, connected, refreshSnapshot, settings.refreshIntervalMs]);
+  }, [activeTab, connected, startupError, loading, refreshSnapshot, settings.refreshIntervalMs]);
 
   const handleSelectSession = useCallback(
     (id: string) => {
+      selection.current = id;
       setSelectedSessionId(id);
+      setLoading(true);
+      setSnapshot(null);
       void refreshSnapshot(id);
     },
     [refreshSnapshot],
   );
 
-  const handleSelectRange = useCallback(
-    (next: TimeRange) => {
-      setRange(next);
+  const handleSelectRange = (next: TimeRange) => {
+    if (next === range) {
       void refreshOverview(next);
-    },
-    [refreshOverview],
-  );
+      return;
+    }
+    requests.current.overview++;
+    setRange(next);
+    setOverview(null);
+    setOverviewError(false);
+  };
 
   return {
     canMessage,
@@ -329,6 +419,9 @@ export function useTraceApp() {
     version,
     updateInfo,
     checkingUpdate,
+    retry,
+    startupError,
+    overviewError,
     loading,
     refreshing,
     notice,

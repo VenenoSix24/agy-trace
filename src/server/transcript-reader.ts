@@ -5,6 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 
 export interface TranscriptPlannerStep {
   stepIndex: number;
+  identity: string;
   createdAtMs: number;
   model: string;
   inputTokens: number;
@@ -12,6 +13,11 @@ export interface TranscriptPlannerStep {
   outputTokens: number;
   toolNames: string[];
   hasToolCalls: boolean;
+}
+
+function tokenCount(raw: unknown) {
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
 function cleanUserPrompt(raw: string): string {
@@ -39,6 +45,8 @@ export interface TranscriptCheckpoint {
 
 export interface TranscriptData {
   plannerSteps: TranscriptPlannerStep[];
+  finalReply: boolean;
+  turnStart: number;
   userTurns: number;
   firstUserPrompt: string;
   toolCounts: Map<string, number>;
@@ -62,7 +70,7 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
   let mtimeMs = Date.now();
   try {
     const st = statSync(filePath);
-    stamp = `${st.mtimeMs}:${st.size}`;
+    stamp = `${st.ino}:${st.ctimeMs}:${st.mtimeMs}:${st.size}`;
     mtimeMs = st.mtimeMs;
   } catch {
     return null;
@@ -80,12 +88,15 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
     return null;
   }
 
+  let incomplete = false;
   const rawSteps: Record<string, unknown>[] = [];
   for (const line of content.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
       const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object' || !parsed.type) throw new Error('Invalid step');
+      incomplete = false;
       const stepIndex = parsed.step_index;
       // 处理回滚/分支复用 step_index 的情况
       if (typeof stepIndex === 'number' && Number.isInteger(stepIndex)) {
@@ -100,30 +111,36 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
       }
       rawSteps.push(parsed);
     } catch {
-      // 跳过写入中的半行
+      incomplete = true;
     }
   }
 
   const plannerSteps: TranscriptPlannerStep[] = [];
   const toolCounts = new Map<string, number>();
+  let finalReply = false;
+  let turnStart = 0;
   let userTurns = 0;
   let firstUserPrompt = '';
   let lastCheckpoint: TranscriptCheckpoint | null = null;
 
   for (const step of rawSteps) {
     const type = String(step.type || '');
+    if (type === 'SYSTEM_MESSAGE' && step.source === 'SYSTEM_SDK' && step.status === 'DONE' &&
+        !step.error && !step.content && (!Array.isArray(step.media) || !step.media.length)) continue;
+    finalReply = false;
     if (type === 'CHECKPOINT') {
       const createdAtMs =
         typeof step.created_at === 'string' ? Date.parse(step.created_at) || mtimeMs : mtimeMs;
       lastCheckpoint = {
         stepIndex: typeof step.step_index === 'number' ? step.step_index : -1,
-        outputTokens: Number(step.output_tokens) || 0,
+        outputTokens: tokenCount(step.output_tokens),
         createdAtMs,
       };
       continue;
     }
     if (type === 'USER_INPUT') {
       userTurns += 1;
+      turnStart = plannerSteps.length;
       if (!firstUserPrompt && typeof step.content === 'string') {
         firstUserPrompt = cleanUserPrompt(step.content);
       }
@@ -143,13 +160,16 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
       }
     }
 
+    finalReply = !toolCalls.length && !step.error && (!step.status || step.status === 'DONE');
     plannerSteps.push({
+      identity: [step.step_index ?? plannerSteps.length, step.created_at ? createdAtMs : 0,
+        Number(step.input_tokens), Number(step.cache_read_tokens), Number(step.output_tokens)].join(':'),
       stepIndex: typeof step.step_index === 'number' ? step.step_index : plannerSteps.length,
       createdAtMs,
       model: typeof step.model === 'string' ? step.model : '',
-      inputTokens: Number(step.input_tokens) || 0,
-      cacheReadTokens: Number(step.cache_read_tokens) || 0,
-      outputTokens: Number(step.output_tokens) || 0,
+      inputTokens: tokenCount(step.input_tokens),
+      cacheReadTokens: tokenCount(step.cache_read_tokens),
+      outputTokens: tokenCount(step.output_tokens),
       toolNames,
       hasToolCalls: toolCalls.length > 0,
     });
@@ -157,6 +177,8 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
 
   const data: TranscriptData = {
     plannerSteps,
+    finalReply: finalReply && !incomplete,
+    turnStart,
     userTurns,
     firstUserPrompt,
     toolCounts,
