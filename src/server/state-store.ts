@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { sanitizeError, validConversationId } from './local-data.js';
@@ -13,6 +13,7 @@ import {
 
 export interface ToolRecord {
   calls: number;
+  timedCalls?: number;
   failures: number;
   totalDurationMs: number;
   maxDurationMs: number;
@@ -27,6 +28,9 @@ export interface ConversationHookState {
   lastUpdatedMs: number;
   pendingTools: Record<string, { name: string; startedAtMs: number }>;
   pendingInvocationStartMs?: number;
+  turnStartStep?: number;
+  lastInlineId?: string;
+  lastInvocationId?: string;
   lastInvocationDurationMs?: number;
   tools: Record<string, ToolRecord>;
   loop: {
@@ -42,6 +46,8 @@ export interface HookStoreData {
   lastConversationId: string;
   conversations: Record<string, ConversationHookState>;
   globalTools: Record<string, ToolRecord>;
+  hasUndatedTools: boolean;
+  dailyTools: Record<string, Record<string, ToolRecord>>;
 }
 
 const MAX_STORED_CONVERSATIONS = 40;
@@ -137,11 +143,66 @@ export function loadSettings(dataDir: string): TraceSettings {
   return clampSettings(raw);
 }
 
+function removeAbandonedLock(lock: string) {
+  if (!lstatSync(lock, { throwIfNoEntry: false })?.isDirectory()) return;
+  const [owner] = readdirSync(lock);
+  if (owner) {
+    if (!/^\d+-[a-zA-Z0-9]+$/.test(owner)) return;
+    try {
+      process.kill(Number(owner.split('-')[0]), 0);
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return;
+    }
+    rmdirSync(join(lock, owner));
+  }
+  rmdirSync(lock);
+}
+
+function withDataLock<T>(dataDir: string, name: string, work: () => T): T {
+  mkdirSync(dataDir, { recursive: true });
+  const lock = join(dataDir, name + '.lock');
+  const candidate = mkdtempSync(lock + '-');
+  const owner = process.pid + '-' + candidate.slice(-6);
+  mkdirSync(join(candidate, owner));
+  const deadline = performance.now() + 2500;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  let held = false;
+  try {
+    while (!held) {
+      try {
+        renameSync(candidate, lock);
+        held = true;
+      } catch (error) {
+        if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code || '')
+            || performance.now() > deadline) throw error;
+        try { removeAbandonedLock(lock); } catch {}
+        Atomics.wait(wait, 0, 0, 8);
+      }
+    }
+    return work();
+  } finally {
+    const dir = held ? lock : candidate;
+    rmdirSync(join(dir, owner));
+    try { rmdirSync(dir); } catch {}
+  }
+}
+
+export function updateHookStore<T>(dataDir: string, update: (store: HookStoreData) => T): T {
+  return withDataLock(dataDir, 'hook-state', () => {
+    const store = loadHookStore(dataDir);
+    const result = update(store);
+    saveHookStore(dataDir, store);
+    return result;
+  });
+}
+
 export function saveSettings(dataDir: string, patch: Partial<TraceSettings>): TraceSettings {
-  const current = loadSettings(dataDir);
-  const merged = clampSettings({ ...current, ...patch });
-  writeJsonAtomic(join(dataDir, 'settings.json'), merged);
-  return merged;
+  return withDataLock(dataDir, 'settings', () => {
+    const merged = clampSettings({ ...loadSettings(dataDir), ...patch });
+    writeJsonAtomic(join(dataDir, 'settings.json'), merged);
+    return merged;
+  });
 }
 
 export function createEmptyConversationState(nowMs: number): ConversationHookState {
@@ -175,11 +236,15 @@ export function loadHookStore(dataDir: string): HookStoreData {
         : '',
     conversations:
       raw.conversations && typeof raw.conversations === 'object' ? raw.conversations : {},
+    hasUndatedTools: raw.hasUndatedTools ?? (!raw.dailyTools && Object.keys(raw.globalTools ?? {}).length > 0),
+    dailyTools: raw.dailyTools && typeof raw.dailyTools === 'object' ? raw.dailyTools : {},
     globalTools: raw.globalTools && typeof raw.globalTools === 'object' ? raw.globalTools : {},
   };
 }
 
-export function saveHookStore(dataDir: string, store: HookStoreData): void {
+function saveHookStore(dataDir: string, store: HookStoreData): void {
+  const days = Object.keys(store.dailyTools).sort((a, b) => Number(b) - Number(a));
+  for (const day of days.slice(35)) delete store.dailyTools[day];
   const entries = Object.entries(store.conversations);
   if (entries.length > MAX_STORED_CONVERSATIONS) {
     entries.sort((a, b) => (b[1].lastUpdatedMs || 0) - (a[1].lastUpdatedMs || 0));

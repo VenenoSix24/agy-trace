@@ -61,7 +61,7 @@ async function fetchLatestFromNpm(version: string): Promise<string | null> {
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { version?: string };
-    return typeof data.version === 'string' && data.version.trim() ? data.version.trim() : null;
+    return typeof data.version === 'string' && /^\d+\.\d+\.\d+/.test(data.version.trim()) ? data.version.trim() : null;
   } catch {
     return null;
   }
@@ -107,15 +107,6 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
       },
       signal: AbortSignal.timeout(5000),
     });
-    if (res.status === 404) {
-      return {
-        currentVersion: version,
-        latestVersion: version,
-        hasUpdate: false,
-        releaseUrl: fallbackReleaseUrl,
-        checkedAtMs,
-      };
-    }
     if (!res.ok) {
       return {
         currentVersion: version,
@@ -127,7 +118,8 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
       };
     }
     const data = (await res.json()) as { tag_name?: string; html_url?: string };
-    const latest = (data.tag_name || '').replace(/^v/i, '').trim() || version;
+    const latest = (data.tag_name || '').replace(/^v/i, '').trim();
+    if (!/^\d+\.\d+\.\d+/.test(latest)) throw new Error('Invalid release tag');
     return {
       currentVersion: version,
       latestVersion: latest,

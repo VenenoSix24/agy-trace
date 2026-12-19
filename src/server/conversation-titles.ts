@@ -13,6 +13,7 @@ export function localServerAddress(addr: string): string | null {
 
 let cachedMap = new Map<string, ConversationMeta>();
 let cachedAtMs = 0;
+let cachedAddress = '';
 const CACHE_TTL_MS = 3000;
 
 export async function fetchConversationMetaMap(): Promise<Map<string, ConversationMeta>> {
@@ -20,7 +21,7 @@ export async function fetchConversationMetaMap(): Promise<Map<string, Conversati
   const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
   if (!addr || !csrf) return new Map();
   const now = Date.now();
-  if (now - cachedAtMs < CACHE_TTL_MS && cachedMap.size > 0) return cachedMap;
+  if (addr === cachedAddress && now - cachedAtMs < CACHE_TTL_MS) return cachedMap;
 
   try {
     const res = await fetch(
@@ -37,7 +38,7 @@ export async function fetchConversationMetaMap(): Promise<Map<string, Conversati
         signal: AbortSignal.timeout(250),
       },
     );
-    if (!res.ok) return cachedMap;
+    if (!res.ok) return new Map();
     const data = (await res.json()) as {
       conversations?: {
         id?: string;
@@ -54,10 +55,11 @@ export async function fetchConversationMetaMap(): Promise<Map<string, Conversati
         next.set(c.id, { title, isRunning });
       }
     }
+    cachedAddress = addr;
     cachedMap = next;
     cachedAtMs = now;
     return cachedMap;
   } catch {
-    return cachedMap;
+    return new Map();
   }
 }

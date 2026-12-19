@@ -7,12 +7,14 @@ import {
   loadSettings,
   resolveAppDataDir,
   resolvePluginDataDir,
-  saveHookStore,
+  updateHookStore,
+  type ConversationHookState,
+  type HookStoreData,
   type ToolRecord,
 } from '../server/state-store.js';
 import { sanitizeError, validConversationId } from '../server/local-data.js';
-import { buildSessionSnapshot } from '../server/metrics.js';
-import { readTranscript } from '../server/transcript-reader.js';
+import { getInlineMetrics, getRangeStartMs } from '../server/metrics.js';
+import { readTranscript, type TranscriptData } from '../server/transcript-reader.js';
 import { formatCompactTokens } from '../shared/format.js';
 
 // 官方 Lifecycle Hooks 入口（严格 Fail-Open，零外部请求）
@@ -22,6 +24,7 @@ interface HookPayload {
   conversationId?: string;
   modelName?: string;
   invocationNum?: number;
+  initialNumSteps?: number;
   toolCall?: {
     id?: string;
     name?: string;
@@ -55,17 +58,59 @@ export function buildErrorSignature(
 function recordToolMetric(
   bucket: Record<string, ToolRecord>,
   toolName: string,
-  durationMs: number,
+  durationMs: number | null,
   failed: boolean,
 ): void {
   const rec = Object.hasOwn(bucket, toolName)
     ? bucket[toolName]
     : { calls: 0, failures: 0, totalDurationMs: 0, maxDurationMs: 0 };
+  rec.timedCalls = (rec.timedCalls ?? rec.calls) + Number(durationMs !== null);
   rec.calls += 1;
   if (failed) rec.failures += 1;
-  rec.totalDurationMs += durationMs;
-  if (durationMs > rec.maxDurationMs) rec.maxDurationMs = durationMs;
-  bucket[toolName] = rec;
+  rec.totalDurationMs += durationMs ?? 0;
+  rec.maxDurationMs = Math.max(rec.maxDurationMs, durationMs ?? 0);
+  Object.defineProperty(bucket, toolName, { value: rec, writable: true, enumerable: true, configurable: true });
+}
+
+function inlineStatus(
+  appDataDir: string, convId: string, settings: ReturnType<typeof loadSettings>,
+  tr: TranscriptData, turnStart?: number,
+) {
+  const metrics = getInlineMetrics(appDataDir, convId, settings, tr, turnStart);
+  if (!metrics) return;
+  const selected = new Set(settings.inlineStatusMetrics);
+  const isIcon = settings.inlineStatusStyle === 'icon';
+  const parts: string[] = [];
+
+  if (selected.has('tps') && metrics.tps !== null) {
+    parts.push(isIcon ? `🚀 速度 ${metrics.tps} t/s` : `速度 ${metrics.tps} t/s`);
+  }
+  if (selected.has('ttft') && metrics.ttftMs !== null) {
+    const s = (metrics.ttftMs / 1000).toFixed(2);
+    parts.push(isIcon ? `⏳ 首字 ${s}s` : `首字 ${s}s`);
+  }
+  if (selected.has('cache') && metrics.cacheHitRate !== null) {
+    parts.push(isIcon ? `📦 缓存 ${metrics.cacheHitRate}%` : `缓存 ${metrics.cacheHitRate}%`);
+  }
+  if (selected.has('context')) {
+    parts.push(`${isIcon ? '📊 ' : ''}上下文 ${metrics.estimated ? '≈' : ''}${metrics.usedPct}%`);
+  }
+  if (selected.has('turnTokens') && metrics.total > 0) {
+    parts.push(
+      isIcon
+        ? `🪙 用量 ${formatCompactTokens(metrics.total)}`
+        : `用量 ${formatCompactTokens(metrics.total)}`,
+    );
+  }
+  if (!parts.length) return;
+  return '**`TRACE`** `' + parts.join(' · ') + '`';
+}
+
+function resumePending(state: ConversationHookState) {
+  const pending = Object.values(state.pendingTools).sort((a, b) => b.startedAtMs - a.startedAtMs)[0];
+  state.phase = pending ? 'tool' : state.pendingInvocationStartMs !== undefined ? 'model' : 'idle';
+  state.activeTool = pending?.name;
+  state.startedAtMs = pending?.startedAtMs ?? state.pendingInvocationStartMs;
 }
 
 /** 处理单个 Hook 事件并返回合法 protojson 响应对象 */
@@ -80,7 +125,23 @@ export function handleHookEvent(
   if (!validConversationId(convId)) return {};
 
   const settings = loadSettings(dataDir);
-  const store = loadHookStore(dataDir);
+  const tr = event === 'PostInvocation' ? readTranscript(appDataDir, convId) : null;
+  const last = tr?.plannerSteps.at(-1);
+  const current = last && last.stepIndex >= (payload.initialNumSteps ?? 0) ? last : undefined;
+  let markdown: string | undefined;
+  if (current && tr?.finalReply && settings.inlineStatusEnabled) {
+    const start = loadHookStore(dataDir).conversations[convId]?.turnStartStep;
+    markdown = inlineStatus(appDataDir, convId, settings, tr, start);
+  }
+  return updateHookStore(dataDir, (store) =>
+    applyEvent(store, convId, payload, nowMs, settings, current?.identity, markdown));
+}
+
+function applyEvent(
+  store: HookStoreData, convId: string, payload: HookPayload, nowMs: number,
+  settings: ReturnType<typeof loadSettings>, invocationId?: string, markdown?: string,
+) {
+  const event = payload.hookEventName;
   const state = store.conversations[convId] || createEmptyConversationState(nowMs);
   store.conversations[convId] = state;
   store.lastConversationId = convId;
@@ -92,7 +153,12 @@ export function handleHookEvent(
   if (event === 'SessionStart') {
     state.phase = 'idle';
     state.invocationCount = 0;
+    state.turnStartStep = undefined;
+    state.pendingTools = {};
+    state.pendingInvocationStartMs = undefined;
+    resumePending(state);
   } else if (event === 'PreInvocation') {
+    if (payload.invocationNum === 0) state.turnStartStep = payload.initialNumSteps;
     state.phase = 'model';
     state.activeTool = undefined;
     state.startedAtMs = nowMs;
@@ -117,62 +183,19 @@ export function handleHookEvent(
       };
     }
   } else if (event === 'PostInvocation') {
-    if (state.pendingInvocationStartMs) {
+    if (state.pendingInvocationStartMs !== undefined) {
       state.lastInvocationDurationMs = Math.max(0, nowMs - state.pendingInvocationStartMs);
+      state.lastInvocationId = invocationId;
       state.pendingInvocationStartMs = undefined;
     }
-    state.phase = 'idle';
-
-    // 仅在开启开关且为本轮最终回复（无 tool_calls）时输出 0-Token 状态行
-    if (settings.inlineStatusEnabled) {
-      const tr = readTranscript(appDataDir, convId);
-      const lastPlanner = tr?.plannerSteps[tr.plannerSteps.length - 1];
-      if (lastPlanner && !lastPlanner.hasToolCalls) {
-        const snap = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false);
-        const lastTurn = snap.turns[0];
-        const turnTotal = lastTurn
-          ? lastTurn.inputTokens + lastTurn.cacheReadTokens + lastTurn.outputTokens
-          : lastPlanner.inputTokens + lastPlanner.cacheReadTokens + lastPlanner.outputTokens;
-        const selected = new Set(settings.inlineStatusMetrics);
-        const isIcon = settings.inlineStatusStyle === 'icon';
-        const parts: string[] = [];
-
-        if (selected.has('tps') && snap.speed.latestTps !== null) {
-          parts.push(isIcon ? `🚀 速度 ${snap.speed.latestTps} t/s` : `速度 ${snap.speed.latestTps} t/s`);
-        }
-        if (selected.has('ttft') && snap.speed.latestTtftMs !== null) {
-          const s = (snap.speed.latestTtftMs / 1000).toFixed(2);
-          parts.push(isIcon ? `⏳ 首字 ${s}s` : `首字 ${s}s`);
-        }
-        if (selected.has('cache') && snap.tokens.cacheHitRate !== null) {
-          parts.push(isIcon ? `📦 缓存 ${snap.tokens.cacheHitRate}%` : `缓存 ${snap.tokens.cacheHitRate}%`);
-        }
-        if (selected.has('context')) {
-          parts.push(isIcon ? `📊 上下文 ${snap.context.usedPct}%` : `上下文 ${snap.context.usedPct}%`);
-        }
-        if (selected.has('turnTokens') && turnTotal > 0) {
-          parts.push(
-            isIcon
-              ? `🪙 用量 ${formatCompactTokens(turnTotal)}`
-              : `用量 ${formatCompactTokens(turnTotal)}`,
-          );
-        }
-
-        if (parts.length > 0) {
-          output = {
-            injectSteps: [
-              {
-                systemMessage: {
-                  systemMessage: '',
-                  metadata: {
-                    user_markdown: `**\`TRACE\`** \`${parts.join(' · ')}\``,
-                  },
-                },
-              },
-            ],
-          };
-        }
-      }
+    resumePending(state);
+    const inlineId = payload.initialNumSteps === undefined && payload.invocationNum === undefined
+      ? invocationId + ':' + settings.inlineStatusStyle : invocationId;
+    if (markdown && inlineId && inlineId !== state.lastInlineId) {
+      state.lastInlineId = inlineId;
+      output = {
+        injectSteps: [{ systemMessage: { systemMessage: '', metadata: { user_markdown: markdown } } }],
+      };
     }
   } else if (event === 'PreToolUse') {
     const toolName = String(payload.toolCall?.name || 'unknown');
@@ -180,7 +203,9 @@ export function handleHookEvent(
     state.phase = 'tool';
     state.activeTool = toolName;
     state.startedAtMs = nowMs;
-    state.pendingTools[callId] = { name: toolName, startedAtMs: nowMs };
+    Object.defineProperty(state.pendingTools, callId, {
+      value: { name: toolName, startedAtMs: nowMs }, enumerable: true, configurable: true,
+    });
   } else if (event === 'PostToolUse') {
     const toolName = String(payload.toolCall?.name || 'unknown');
     let callId = String(payload.toolCall?.id || '');
@@ -190,15 +215,19 @@ export function handleHookEvent(
         .sort((a, b) => b[1].startedAtMs - a[1].startedAtMs)[0];
       if (matched) callId = matched[0];
     }
-    const pending = callId ? state.pendingTools[callId] : undefined;
+    const pending = callId && Object.hasOwn(state.pendingTools, callId) ? state.pendingTools[callId] : undefined;
     if (callId) delete state.pendingTools[callId];
 
-    const durationMs = pending ? Math.max(0, nowMs - pending.startedAtMs) : 0;
+    resumePending(state);
+    const durationMs = pending ? Math.max(0, nowMs - pending.startedAtMs) : null;
     const errorText = typeof payload.error === 'string' ? payload.error.trim() : '';
     const failed = errorText.length > 0;
 
     recordToolMetric(state.tools, toolName, durationMs, failed);
     recordToolMetric(store.globalTools, toolName, durationMs, failed);
+    const day = getRangeStartMs('day', nowMs);
+    const today = store.dailyTools[day] ??= {};
+    recordToolMetric(today, toolName, durationMs, failed);
 
     if (failed) {
       const sig = buildErrorSignature(payload.toolCall, errorText);
@@ -221,10 +250,11 @@ export function handleHookEvent(
     state.phase = 'idle';
     state.activeTool = undefined;
     state.startedAtMs = undefined;
+    state.pendingInvocationStartMs = undefined;
+    state.turnStartStep = undefined;
     state.pendingTools = {};
   }
 
-  saveHookStore(dataDir, store);
   return output;
 }
 

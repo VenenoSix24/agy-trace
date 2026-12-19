@@ -8,11 +8,9 @@ interface TokenBreakdownCardProps {
 
 /** Token 总量 + 输出（思考/正文）与输入（缓存/新输入）拆分卡片 */
 export function TokenBreakdownCard({ title, tokens }: TokenBreakdownCardProps) {
-  const thinkPct =
-    tokens.totalOutput > 0 && tokens.hasThinkingSplit
-      ? Math.min(100, Math.round((tokens.thinking / tokens.totalOutput) * 100))
-      : 0;
-  const responsePct = tokens.hasThinkingSplit ? 100 - thinkPct : 100;
+  const percent = (n: number) => tokens.totalOutput ? Number((n * 100 / tokens.totalOutput).toFixed(1)) : 0;
+  const thinkPct = percent(tokens.thinking);
+  const responsePct = percent(tokens.response);
   const cachePct = tokens.cacheHitRate ?? 0;
 
   return (
@@ -44,7 +42,7 @@ export function TokenBreakdownCard({ title, tokens }: TokenBreakdownCardProps) {
         </div>
         {tokens.hasThinkingSplit ? (
           <div
-            className="flex items-center justify-between text-[11px] num"
+            className="flex flex-wrap gap-x-2 items-center justify-between text-[11px] num"
             style={{ color: 'var(--fg-muted)' }}
           >
             <span>
@@ -53,6 +51,9 @@ export function TokenBreakdownCard({ title, tokens }: TokenBreakdownCardProps) {
             <span>
               正文 {formatTokens(tokens.response)} ({responsePct}%)
             </span>
+            {tokens.unclassified > 0 && (
+              <span>未分类 {formatTokens(tokens.unclassified)} ({percent(tokens.unclassified)}%)</span>
+            )}
           </div>
         ) : (
           <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>

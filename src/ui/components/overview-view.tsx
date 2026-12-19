@@ -5,6 +5,7 @@ import { TokenBreakdownCard } from './token-breakdown-card';
 
 interface OverviewViewProps {
   overview: OverviewSummary | null;
+  error: boolean;
   range: TimeRange;
   refreshing?: boolean;
   onChangeRange: (range: TimeRange) => void;
@@ -23,6 +24,7 @@ const MODEL_COLORS = ['#38bdf8', '#818cf8', '#4ade80', '#fbbf24', '#f472b6', '#2
 /** 跨会话用量总览页（今日 / 本周 / 本月 / 总计） */
 export function OverviewView({
   overview,
+  error,
   range,
   refreshing,
   onChangeRange,
@@ -74,7 +76,7 @@ export function OverviewView({
 
       {!overview ? (
         <div className="card p-6 text-center text-xs" style={{ color: 'var(--fg-muted)' }}>
-          加载中…
+          {error ? '读取失败，请点击刷新重试' : '加载中…'}
         </div>
       ) : (
         <>
@@ -184,7 +186,11 @@ export function OverviewView({
             )}
           </div>
 
-          {/* 全局工具耗时榜 */}
+          {overview.hasUndatedTools && (
+            <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+              旧版工具记录没有日期，仅计入总计。
+            </div>
+          )}
           {overview.tools.length > 0 && (
             <div className="card p-3.5 space-y-2">
               <div className="text-xs font-medium">工具耗时与失败率</div>
@@ -199,7 +205,7 @@ export function OverviewView({
                     >
                       <span className="num truncate">{t.name}</span>
                       <span className="num shrink-0" style={{ color: 'var(--fg-secondary)' }}>
-                        {t.calls} 次 · {formatDurationMs(t.avgDurationMs)} · 失败 {failRate}%
+                        {t.calls} 次 · {t.avgDurationMs > 0 ? formatDurationMs(t.avgDurationMs) : '--'} · 失败 {failRate}%
                       </span>
                     </div>
                   );

@@ -18,7 +18,7 @@ import { formatCompactTokens } from '../shared/format.js';
 import { readConversationDb, type DecodedGeneration } from './db-reader.js';
 import { getTranscriptPath, readTranscript, type TranscriptData } from './transcript-reader.js';
 import { safeDatabasePath, validConversationId } from './local-data.js';
-import { loadHookStore, loadSettings, type ToolRecord } from './state-store.js';
+import { loadHookStore, loadSettings, type HookStoreData, type ToolRecord } from './state-store.js';
 import type { ConversationMeta } from './conversation-titles.js';
 
 // 聚合单会话实时快照与跨会话用量总览
@@ -48,11 +48,12 @@ function toToolStats(records: Record<string, ToolRecord>, fallbackCounts?: Map<s
   const merged = new Map<string, ToolStat>();
   for (const [name, rec] of Object.entries(records)) {
     if (rec.calls <= 0) continue;
+    const timedCalls = rec.timedCalls ?? rec.calls;
     merged.set(name, {
       name,
       calls: rec.calls,
       failures: rec.failures,
-      avgDurationMs: Math.round(rec.totalDurationMs / rec.calls),
+      avgDurationMs: timedCalls ? Math.round(rec.totalDurationMs / timedCalls) : 0,
       maxDurationMs: Math.round(rec.maxDurationMs),
     });
   }
@@ -125,13 +126,13 @@ export function detectNodeEvents(turns: TurnStat[]): NodeEvent[] {
     const prevPrompt = prev.inputTokens + prev.cacheReadTokens;
     const currPrompt = curr.inputTokens + curr.cacheReadTokens;
 
-    // 上下文显著回落视为压缩节点
-    if (prevPrompt >= 20_000 && currPrompt > 0 && currPrompt < prevPrompt * 0.65) {
+    const sameModel = curr.model !== 'Unknown' && !!curr.model && curr.model === prev.model;
+    if (sameModel && prevPrompt >= 20_000 && currPrompt > 0 && currPrompt < prevPrompt * 0.65) {
       events.push({
         type: 'compaction',
         turn: curr.turnIndex,
         timestampMs: curr.timestampMs,
-        summary: `第 ${curr.turnIndex} 步 · 上下文已压缩`,
+        summary: `第 ${curr.turnIndex} 步 · 疑似上下文压缩`,
         detail: `${formatCompactTokens(prevPrompt)} → ${formatCompactTokens(currPrompt)}`,
       });
       continue;
@@ -139,7 +140,6 @@ export function detectNodeEvents(turns: TurnStat[]): NodeEvent[] {
 
     // 仅在同模型、非极小辅助请求且 5 分钟内短间隔下判定异常掉缓存
     const gapMs = Math.abs(curr.timestampMs - prev.timestampMs);
-    const sameModel = !prev.model || !curr.model || prev.model === curr.model;
     const withinTtl = gapMs <= 5 * 60 * 1000;
     if (
       sameModel &&
@@ -172,13 +172,9 @@ function buildTurnsFromDb(gens: DecodedGeneration[], fallbackTimeMs: number): Tu
           : g.streamingMs !== null
             ? Math.round(g.streamingMs)
             : null;
-      const thinking = g.thinkingTokens;
-      const response =
-        g.responseTokens > 0
-          ? g.responseTokens
-          : thinking > 0
-            ? Math.max(0, g.outputTokens - thinking)
-            : 0;
+      const splitValid = g.thinkingTokens + g.responseTokens <= g.outputTokens;
+      const thinking = splitValid ? g.thinkingTokens : 0;
+      const response = splitValid ? g.responseTokens : 0;
       return {
         turnIndex: i + 1,
         model: g.modelName || 'Unknown',
@@ -215,115 +211,110 @@ function buildTurnsFromTranscript(tr: TranscriptData): TurnStat[] {
   }));
 }
 
-interface LoadedSessionTurns {
-  dataSource: SessionSnapshot['dataSource'];
-  turns: TurnStat[];
-  transcript: TranscriptData | null;
-  contextUsed: number;
-  contextMax: number;
-  contextCategories: ContextCategory[];
-}
-
 function loadSessionTurns(
   appDataDir: string,
   conversationId: string,
   fallbackUpdatedMs: number,
   settings: TraceSettings,
-): LoadedSessionTurns {
+  transcript = conversationId ? readTranscript(appDataDir, conversationId) : null,
+) {
   const db = settings.advancedMetrics && conversationId
     ? readConversationDb(appDataDir, conversationId)
     : null;
-  const transcript = conversationId ? readTranscript(appDataDir, conversationId) : null;
-
-  if (db && db.generations.length > 0) {
-    const turns = buildTurnsFromDb(db.generations, fallbackUpdatedMs);
-    const lastCtxGen = [...db.generations].reverse().find((g) => g.context && g.context.maxTokens > 0);
-    const lastGen = db.generations[db.generations.length - 1];
-    const lastGenMaxStep = lastGen.stepIndices.length > 0 ? Math.max(...lastGen.stepIndices) : -1;
-    const checkpoint = transcript?.lastCheckpoint ?? null;
-    const compactedAfterLastGen = Boolean(checkpoint && checkpoint.stepIndex > lastGenMaxStep);
-
-    if (lastCtxGen?.context) {
-      if (compactedAfterLastGen && checkpoint) {
-        // 刚刚完成 /compact 尚未发起新请求时，用固定系统开销 + 摘要估算当前上下文
-        const latestCatsGen = [...db.generations]
-          .reverse()
-          .find((g) => g.context && g.context.categories.length > 0);
-        const fixedCats = (latestCatsGen?.context?.categories ?? []).filter(
-          (c) => !/chat\s*messages/i.test(c.label),
-        );
-        const fixedSum = fixedCats.reduce((acc, c) => acc + c.tokens, 0);
-        const summaryTokens = checkpoint.outputTokens;
-        const postCompactCategories: ContextCategory[] = [
-          ...fixedCats,
-          ...(summaryTokens > 0 ? [{ label: 'Compaction Summary', tokens: summaryTokens }] : []),
-        ];
-        const postCompactUsed = Math.min(
-          lastCtxGen.context.maxTokens,
-          fixedSum + summaryTokens,
-        );
-        return {
-          dataSource: 'db',
-          turns,
-          transcript,
-          contextUsed: postCompactUsed,
-          contextMax: lastCtxGen.context.maxTokens,
-          contextCategories: postCompactCategories,
-        };
-      }
-
-      return {
-        dataSource: 'db',
-        turns,
-        transcript,
-        contextUsed: lastCtxGen.context.usedTokens,
-        contextMax: lastCtxGen.context.maxTokens,
-        contextCategories: lastCtxGen.context.categories,
-      };
+  const gens = (db?.generations || []).filter((g) =>
+    [g.inputTokens, g.outputTokens, g.cacheReadTokens].every((n) => Number.isSafeInteger(n) && n >= 0)
+    && (g.inputTokens || g.outputTokens || g.cacheReadTokens));
+  const steps = transcript?.plannerSteps ?? [];
+  const logged = transcript ? buildTurnsFromTranscript(transcript) : [];
+  const turns = buildTurnsFromDb(gens, fallbackUpdatedMs);
+  const byStep = new Map<number, TurnStat[]>();
+  const stepMap = new Map(steps.map((s) => [s.stepIndex, s]));
+  let lastIndex = -1;
+  let indexedTail = false;
+  for (const [i, gen] of gens.entries()) {
+    const turn = turns[i];
+    const indices = [...gen.stepIndices];
+    const log = steps[i];
+    if (!indices.some((index) => stepMap.has(index)) && log && log.inputTokens === turn.inputTokens &&
+        log.cacheReadTokens === turn.cacheReadTokens && log.outputTokens === turn.outputTokens) {
+      indices.push(log.stepIndex);
     }
-    const last = turns[turns.length - 1];
-    const maxTokens = last ? inferContextMaxTokens(last.model) : 1_000_000;
-    return {
-      dataSource: 'db',
-      turns,
-      transcript,
-      contextUsed:
-        compactedAfterLastGen && checkpoint
-          ? checkpoint.outputTokens
-          : last
-            ? last.inputTokens + last.cacheReadTokens
-            : 0,
-      contextMax: maxTokens,
-      contextCategories: [],
-    };
+    for (const index of indices) {
+      const step = stepMap.get(index);
+      if (step) {
+        if (i === gens.length - 1) indexedTail = true;
+        if (!gen.timestampMs) turn.timestampMs = step.createdAtMs;
+        if (!gen.modelName && step.model) turn.model = step.model;
+      }
+      const group = byStep.get(index) ?? [];
+      group.push(turn);
+      byStep.set(index, group);
+      lastIndex = Math.max(index, lastIndex);
+    }
   }
 
-  if (transcript && transcript.plannerSteps.length > 0) {
-    const turns = buildTurnsFromTranscript(transcript);
-    const last = turns[turns.length - 1];
-    const lastPlannerStep = transcript.plannerSteps[transcript.plannerSteps.length - 1];
-    const checkpoint = transcript.lastCheckpoint;
-    const compactedAfterLast = Boolean(checkpoint && checkpoint.stepIndex > lastPlannerStep.stepIndex);
-    return {
-      dataSource: 'transcript',
-      turns,
-      transcript,
-      contextUsed:
-        compactedAfterLast && checkpoint
-          ? checkpoint.outputTokens
-          : last.inputTokens + last.cacheReadTokens,
-      contextMax: inferContextMaxTokens(last.model),
-      contextCategories: [],
-    };
+  const lastDb = gens.at(-1);
+  for (const [i, step] of steps.entries()) {
+    if (!lastDb || (indexedTail && step.stepIndex > lastIndex)) {
+      const turn = logged[i];
+      turn.turnIndex = turns.length + 1;
+      turns.push(turn);
+      byStep.set(step.stepIndex, [turn]);
+    }
   }
-
+  const dataSource: SessionSnapshot['dataSource'] = lastDb
+    ? turns.length > gens.length ? 'mixed' : 'db'
+    : turns.length ? 'transcript' : 'empty';
+  const last = turns.at(-1);
+  const checkpoint = transcript?.lastCheckpoint;
+  const compacted = checkpoint && checkpoint.stepIndex > Math.max(lastIndex, steps.at(-1)?.stepIndex ?? -1)
+    && (!lastDb || indexedTail);
+  const context = dataSource === 'db' ? lastDb?.context : null;
+  let contextUsed = context?.usedTokens ?? (last ? last.inputTokens + last.cacheReadTokens : 0);
+  let contextCategories = context?.categories ?? [];
+  if (compacted) {
+    const previous = [...gens].reverse().find((g) => g.context?.categories.length)?.context;
+    contextCategories = (previous?.categories ?? []).filter((c) => !/chat\s*messages/i.test(c.label));
+    if (checkpoint.outputTokens > 0) {
+      contextCategories.push({ label: 'Compaction Summary', tokens: checkpoint.outputTokens });
+    }
+    contextUsed = contextCategories.reduce((sum, c) => sum + c.tokens, 0);
+  }
+  const knownMax = context?.maxTokens ?? (last && last.model !== 'Unknown'
+    ? [...gens].reverse().find((g) => g.context && g.modelName === last.model)?.context?.maxTokens : undefined);
+  const contextMax = knownMax ?? inferContextMaxTokens(last?.model || '');
   return {
-    dataSource: 'empty',
-    turns: [],
-    transcript,
-    contextUsed: 0,
-    contextMax: 1_000_000,
-    contextCategories: [],
+    dataSource, turns, transcript, contextUsed, contextMax, contextCategories,
+    estimated: !context || Boolean(compacted), byStep, logged,
+  };
+}
+
+export function getInlineMetrics(
+  appDataDir: string, conversationId: string, settings: TraceSettings,
+  transcript: TranscriptData, turnStartStep?: number,
+) {
+  const loaded = loadSessionTurns(appDataDir, conversationId, transcript.lastUpdatedMs, settings, transcript);
+  const current = new Set<TurnStat>();
+  for (let i = transcript.turnStart; i < transcript.plannerSteps.length; i++) {
+    const step = transcript.plannerSteps[i];
+    if (turnStartStep !== undefined && step.stepIndex < turnStartStep) continue;
+    const rows = loaded.byStep.get(step.stepIndex) ?? [loaded.logged[i]];
+    for (const row of rows) current.add(row);
+  }
+  const turns = Array.from(current);
+  const latest = turns.at(-1);
+  if (!latest) return null;
+  const matched = latest === loaded.turns.at(-1);
+  const used = matched ? loaded.contextUsed : latest.inputTokens + latest.cacheReadTokens;
+  const max = matched ? loaded.contextMax : inferContextMaxTokens(latest.model);
+  const tokens = aggregateTokens(turns);
+  return {
+    total: tokens.total,
+    cacheHitRate: tokens.cacheHitRate,
+    tps: aggregateSpeed(turns).avgTps,
+    ttftMs: turns[0].ttftMs,
+    usedPct: Number(Math.min(100, used * 100 / max).toFixed(1)),
+    estimated: !matched || loaded.estimated,
   };
 }
 
@@ -355,7 +346,8 @@ function aggregateTokens(turns: TurnStat[]): TokenBreakdown {
     cacheHitRate: computeCacheHitRate(freshInput, cacheRead),
     totalOutput,
     thinking,
-    response: hasThinkingSplit ? response : totalOutput,
+    response,
+    unclassified: totalOutput - response - thinking,
     hasThinkingSplit,
   };
 }
@@ -389,10 +381,10 @@ function aggregateSpeed(turns: TurnStat[]) {
   }
 
   return {
-    latestTps: [...turns].reverse().find((t) => t.tps !== null)?.tps ?? null,
+    latestTps: turns.at(-1)?.tps ?? null,
     avgTps: timedStreamMs > 0 ? Number(((timedOut * 1000) / timedStreamMs).toFixed(1)) : null,
     peakTps: sustainedPeakTps ?? fallbackPeakTps,
-    latestTtftMs: [...turns].reverse().find((t) => t.ttftMs !== null)?.ttftMs ?? null,
+    latestTtftMs: turns.at(-1)?.ttftMs ?? null,
     avgTtftMs: ttftCount > 0 ? Math.round(ttftSum / ttftCount) : null,
     totalModelTimeMs,
   };
@@ -526,6 +518,9 @@ export function buildSessionSnapshot(
   const loaded = loadSessionTurns(appDataDir, targetId, fallbackUpdatedMs, settings);
   const { turns, transcript } = loaded;
   const latestTurn = turns[turns.length - 1];
+  const lastPlanner = transcript?.plannerSteps.at(-1);
+  const measuredDuration = lastPlanner && hookState?.lastInvocationId === lastPlanner.identity &&
+    latestTurn === loaded.byStep.get(lastPlanner.stepIndex)?.at(-1) ? hookState.lastInvocationDurationMs : null;
   const model = latestTurn?.model || hookState?.modelName || '未检测到会话';
 
   const usedPct =
@@ -541,6 +536,20 @@ export function buildSessionSnapshot(
 
   const speed = aggregateSpeed(turns);
   const events = detectNodeEvents(turns);
+  const checkpoint = transcript?.lastCheckpoint;
+  if (checkpoint) {
+    const nextStep = transcript.plannerSteps.find((step) => step.stepIndex > checkpoint.stepIndex);
+    const nextTurn = nextStep && loaded.byStep.get(nextStep.stepIndex)?.[0];
+    const next = nextTurn ? nextTurn.turnIndex - 1 : turns.findIndex((turn) => turn.timestampMs > checkpoint.createdAtMs);
+    const index = next < 0 ? turns.length : next;
+    const inferred = events.find((event) => event.type === 'compaction' && event.turn === index + 1);
+    if (inferred) inferred.summary = '上下文已压缩';
+    else events.push({
+      type: 'compaction', turn: index, timestampMs: checkpoint.createdAtMs,
+      summary: '上下文已压缩', detail: '摘要 ' + formatCompactTokens(checkpoint.outputTokens) + ' Token',
+    });
+    events.sort((a, b) => b.timestampMs - a.timestampMs);
+  }
   const loopAlert =
     hookState && hookState.loop.count >= settings.loopBreakerThreshold
       ? {
@@ -586,12 +595,13 @@ export function buildSessionSnapshot(
       maxTokens: loaded.contextMax,
       usedPct,
       level,
-      categories: loaded.contextCategories.slice(0, 8),
+      estimated: loaded.estimated,
+      categories: summarizeCategories(loaded.contextCategories),
     },
     tokens: aggregateTokens(turns),
     speed: {
       ...speed,
-      lastTurnDurationMs: latestTurn?.durationMs ?? hookState?.lastInvocationDurationMs ?? null,
+      lastTurnDurationMs: latestTurn?.durationMs ?? measuredDuration ?? null,
     },
     turnCount: transcript?.userTurns || turns.length,
     requestCount: turns.length,
@@ -620,6 +630,31 @@ export function getRangeStartMs(range: TimeRange, nowMs = Date.now()): number {
   return d.getTime();
 }
 
+export function summarizeCategories(categories: ContextCategory[]) {
+  const result = [...categories].sort((a, b) => b.tokens - a.tokens);
+  if (result.length > 8) {
+    const rest = result.splice(8);
+    result.push({ label: '其他', tokens: rest.reduce((sum, c) => sum + c.tokens, 0) });
+  }
+  return result;
+}
+
+function toolsInRange(store: HookStoreData, start: number, end: number) {
+  const records: Record<string, ToolRecord> = Object.create(null);
+  for (const [date, tools] of Object.entries(store.dailyTools)) {
+    if (Number(date) < start || Number(date) > end) continue;
+    for (const [name, tool] of Object.entries(tools)) {
+      const rec = records[name] ??= { calls: 0, failures: 0, totalDurationMs: 0, maxDurationMs: 0 };
+      rec.calls += tool.calls;
+      rec.timedCalls = (rec.timedCalls ?? 0) + (tool.timedCalls ?? tool.calls);
+      rec.failures += tool.failures;
+      rec.totalDurationMs += tool.totalDurationMs;
+      rec.maxDurationMs = Math.max(rec.maxDurationMs, tool.maxDurationMs);
+    }
+  }
+  return records;
+}
+
 /** 聚合跨会话用量总览（支持 总计 / 今日 / 本周 / 本月） */
 export function buildOverviewSummary(
   appDataDir: string,
@@ -629,7 +664,7 @@ export function buildOverviewSummary(
 ): OverviewSummary {
   const startMs = getRangeStartMs(range, nowMs);
   const settings = loadSettings(dataDir);
-  const sessions = discoverSessions(appDataDir, 200, settings.advancedMetrics);
+  const sessions = discoverSessions(appDataDir, Infinity, settings.advancedMetrics);
   const hookStore = loadHookStore(dataDir);
 
   let sessionCount = 0;
@@ -642,7 +677,7 @@ export function buildOverviewSummary(
       startMs > 0 ? loaded.turns.filter((t) => t.timestampMs >= startMs) : loaded.turns;
     if (filtered.length > 0) {
       sessionCount += 1;
-      allTurns.push(...filtered);
+      for (const turn of filtered) allTurns.push(turn);
     }
   }
 
@@ -683,6 +718,7 @@ export function buildOverviewSummary(
       avgTtftMs: speed.avgTtftMs,
     },
     models,
-    tools: toToolStats(hookStore.globalTools).slice(0, 10),
+    hasUndatedTools: range !== 'all' && hookStore.hasUndatedTools,
+    tools: toToolStats(range === 'all' ? hookStore.globalTools : toolsInRange(hookStore, startMs, nowMs)).slice(0, 10),
   };
 }

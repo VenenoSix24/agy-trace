@@ -115,9 +115,10 @@ test('状态条只输出 user_markdown，不发模型消息或强制续写', (t)
   const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected network'); });
   const payload = { hookEventName: 'PostInvocation', conversationId: 'demo', initialNumSteps: 1 };
   for (const inlineStatusStyle of ['icon', 'text'] as const) {
-    saveSettings(data, { inlineStatusStyle, inlineStatusMetrics: ['turnTokens'] });
+    const styleData = join(data, inlineStatusStyle);
+    saveSettings(styleData, { inlineStatusStyle, inlineStatusMetrics: ['turnTokens'] });
     const label = inlineStatusStyle === 'icon' ? '🪙 用量 200' : '用量 200';
-    assert.deepEqual(handleHookEvent(payload, app, data), {
+    assert.deepEqual(handleHookEvent(payload, app, styleData), {
       injectSteps: [{ systemMessage: { systemMessage: '', metadata: { user_markdown: '**`TRACE`** `' + label + '`' } } }],
     });
   }
@@ -157,6 +158,8 @@ test('面板确认后才清理统计，保留设置、会话日志和进行中�
   }
   const state = loadHookStore(data);
   assert.deepEqual(state.globalTools, {});
+  assert.deepEqual(state.dailyTools, {});
+  assert.equal(state.hasUndatedTools, false);
   assert.equal(state.conversations.demo.loop.count, 0);
   assert.equal(state.conversations.demo.pendingTools.pending.name, 'read_file');
   assert.deepEqual(loadSettings(data), settings);

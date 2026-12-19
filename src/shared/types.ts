@@ -111,6 +111,7 @@ export interface TokenBreakdown {
   totalOutput: number;
   thinking: number;
   response: number;
+  unclassified: number;
   hasThinkingSplit: boolean;
 }
 
@@ -118,7 +119,7 @@ export interface SessionSnapshot {
   conversationId: string;
   conversationTitle: string;
   model: string;
-  dataSource: 'db' | 'transcript' | 'empty';
+  dataSource: 'mixed' | 'db' | 'transcript' | 'empty';
   updatedAtMs: number;
   live: {
     phase: 'idle' | 'model' | 'tool';
@@ -127,6 +128,7 @@ export interface SessionSnapshot {
     invocationCount: number;
   };
   context: {
+    estimated: boolean;
     usedTokens: number;
     maxTokens: number;
     usedPct: number;
@@ -172,5 +174,6 @@ export interface OverviewSummary {
     avgTtftMs: number | null;
   };
   models: ModelUsageRow[];
+  hasUndatedTools: boolean;
   tools: ToolStat[];
 }
