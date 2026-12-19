@@ -1,5 +1,6 @@
 import { localFile, validConversationId } from './local-data.js';
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 // 解析公开会话日志 transcript.jsonl
 
@@ -54,7 +55,15 @@ export interface TranscriptData {
   lastCheckpoint: TranscriptCheckpoint | null;
 }
 
-const TRANSCRIPT_CACHE = new Map<string, { stamp: string; data: TranscriptData }>();
+interface CachedTranscript {
+  stamp: string;
+  size: number;
+  digest: string;
+  lastIndex: number;
+  data: TranscriptData;
+}
+
+const TRANSCRIPT_CACHE = new Map<string, CachedTranscript>();
 const CACHE_LIMIT = 64;
 
 export function getTranscriptPath(appDataDir: string, conversationId: string): string | null {
@@ -62,32 +71,73 @@ export function getTranscriptPath(appDataDir: string, conversationId: string): s
   return localFile(appDataDir, 'brain', conversationId, '.system_generated', 'logs', 'transcript.jsonl');
 }
 
-export function readTranscript(appDataDir: string, conversationId: string): TranscriptData | null {
+export function readHookTranscript(root: string, id: string) {
+  const path = getTranscriptPath(root, id);
+  if (!path) return null;
+  try {
+    const fd = openSync(path, 'r');
+    try {
+      const { size, mtimeMs } = fstatSync(fd);
+      if (size > 65536) {
+        const tail = Buffer.alloc(65536);
+        const count = readSync(fd, tail, 0, tail.length, size - tail.length);
+        const text = tail.toString('utf8', 0, count).trimEnd();
+        const split = text.lastIndexOf('\n');
+        if (split >= 0) {
+          const line = text.slice(split + 1);
+          const step = JSON.parse(line);
+          if (step.type === 'PLANNER_RESPONSE' && Number.isInteger(step.step_index) &&
+              Array.isArray(step.tool_calls) && step.tool_calls.length) {
+            return parseTranscript(line, mtimeMs).data;
+          }
+        }
+      }
+    } finally {
+      closeSync(fd);
+    }
+  } catch {}
+  return readTranscript(root, id, false);
+}
+
+export function readTranscript(appDataDir: string, conversationId: string, cache: boolean | 'reuse' = true): TranscriptData | null {
   const filePath = getTranscriptPath(appDataDir, conversationId);
   if (!filePath) return null;
-
-  let stamp = '';
-  let mtimeMs = Date.now();
   try {
     const st = statSync(filePath);
-    stamp = `${st.ino}:${st.ctimeMs}:${st.mtimeMs}:${st.size}`;
-    mtimeMs = st.mtimeMs;
+    const stamp = [st.dev, st.ino, st.ctimeMs, st.mtimeMs, st.size].join(':');
+    const cached = cache ? TRANSCRIPT_CACHE.get(filePath) : undefined;
+    if (cached?.stamp === stamp) return cached.data;
+
+    const bytes = readFileSync(filePath);
+    const hash = cache === true ? createHash('sha256') : null;
+    const prefix = cached?.digest && bytes.length > cached.size &&
+      (bytes[cached.size - 1] === 10 || bytes[cached.size] === 10) ? cached.size : 0;
+    if (prefix) hash?.update(bytes.subarray(0, prefix));
+    const append = cached && prefix && hash?.copy().digest('hex') === cached.digest;
+    const parsed = append
+      ? parseTranscript(bytes.toString('utf8', cached.size), st.mtimeMs, cached)
+      : parseTranscript(bytes.toString('utf8'), st.mtimeMs);
+    const result = parsed ?? parseTranscript(bytes.toString('utf8'), st.mtimeMs);
+    if (hash) {
+      TRANSCRIPT_CACHE.delete(filePath);
+      if (TRANSCRIPT_CACHE.size >= CACHE_LIMIT) TRANSCRIPT_CACHE.delete(TRANSCRIPT_CACHE.keys().next().value!);
+      TRANSCRIPT_CACHE.set(filePath, {
+        stamp, size: bytes.length, data: result.data, lastIndex: result.lastIndex,
+        digest: result.appendable ? hash.update(bytes.subarray(prefix)).digest('hex') : '',
+      });
+    }
+    return result.data;
   } catch {
     return null;
   }
+}
 
-  const cached = TRANSCRIPT_CACHE.get(filePath);
-  if (cached && cached.stamp === stamp) {
-    return cached.data;
-  }
-
-  let content = '';
-  try {
-    content = readFileSync(filePath, 'utf8');
-  } catch {
-    return null;
-  }
-
+type ParsedTranscript = { data: TranscriptData; lastIndex: number; appendable: boolean };
+function parseTranscript(content: string, mtimeMs: number): ParsedTranscript;
+function parseTranscript(content: string, mtimeMs: number, previous: CachedTranscript): ParsedTranscript | null;
+function parseTranscript(content: string, mtimeMs: number, previous?: CachedTranscript): ParsedTranscript | null {
+  let appendable = true;
+  let lastIndex = previous?.lastIndex ?? -1;
   let incomplete = false;
   const rawSteps: Record<string, unknown>[] = [];
   for (const line of content.split('\n')) {
@@ -100,6 +150,8 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
       const stepIndex = parsed.step_index;
       // 处理回滚/分支复用 step_index 的情况
       if (typeof stepIndex === 'number' && Number.isInteger(stepIndex)) {
+        if (previous && stepIndex <= previous.lastIndex) return null;
+        lastIndex = stepIndex;
         while (rawSteps.length > 0) {
           const lastIdx = rawSteps[rawSteps.length - 1].step_index;
           if (typeof lastIdx === 'number' && lastIdx >= stepIndex) {
@@ -108,20 +160,25 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
             break;
           }
         }
+      } else {
+        appendable = false;
       }
+      if ((parsed.type === 'PLANNER_RESPONSE' || parsed.type === 'CHECKPOINT') &&
+          (typeof parsed.created_at !== 'string' || !Date.parse(parsed.created_at))) appendable = false;
       rawSteps.push(parsed);
     } catch {
       incomplete = true;
     }
   }
 
-  const plannerSteps: TranscriptPlannerStep[] = [];
-  const toolCounts = new Map<string, number>();
-  let finalReply = false;
-  let turnStart = 0;
-  let userTurns = 0;
-  let firstUserPrompt = '';
-  let lastCheckpoint: TranscriptCheckpoint | null = null;
+  const prior = previous?.data;
+  const plannerSteps = prior?.plannerSteps.slice() ?? [];
+  const toolCounts = new Map(prior?.toolCounts);
+  let finalReply = prior?.finalReply ?? false;
+  let turnStart = prior?.turnStart ?? 0;
+  let userTurns = prior?.userTurns ?? 0;
+  let firstUserPrompt = prior?.firstUserPrompt ?? '';
+  let lastCheckpoint = prior?.lastCheckpoint ?? null;
 
   for (const step of rawSteps) {
     const type = String(step.type || '');
@@ -186,10 +243,5 @@ export function readTranscript(appDataDir: string, conversationId: string): Tran
     lastCheckpoint,
   };
 
-  if (TRANSCRIPT_CACHE.size >= CACHE_LIMIT) {
-    const oldest = TRANSCRIPT_CACHE.keys().next().value;
-    if (oldest) TRANSCRIPT_CACHE.delete(oldest);
-  }
-  TRANSCRIPT_CACHE.set(filePath, { stamp, data });
-  return data;
+  return { data, lastIndex, appendable: appendable && !incomplete };
 }

@@ -1,17 +1,24 @@
 #!/usr/bin/env node
 import {
-  cpSync,
+  accessSync,
+  constants,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 // agy-trace 跨平台原子化 NPM 安装 / 卸载 / 自检 CLI
@@ -19,7 +26,6 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = resolve(HERE, '..');
 const PLUGIN_NAME = 'agy-trace';
-const RUNTIME_ENTRIES = ['plugin.json', 'hooks.json', 'mcp_config.json', 'assets', 'dist'];
 const REQUIRED_JSON = ['plugin.json', 'hooks.json', 'mcp_config.json'];
 const REQUIRED_FILES = [
   'dist/server/index.mjs',
@@ -28,12 +34,13 @@ const REQUIRED_FILES = [
   'assets/logo.svg',
 ];
 
-function parseFlagValue(args, flag) {
-  const idx = args.indexOf(flag);
-  if (idx >= 0 && args[idx + 1]) return args[idx + 1];
-  const prefix = `${flag}=`;
-  const hit = args.find((a) => a.startsWith(prefix));
-  return hit ? hit.slice(prefix.length) : undefined;
+function pluginsOption(args) {
+  const idx = args.indexOf('--plugins-dir');
+  const inline = args.find((arg) => arg.startsWith('--plugins-dir='));
+  if (idx < 0 && !inline) return;
+  const value = inline ? inline.slice('--plugins-dir='.length) : args[idx + 1];
+  if (!value?.trim() || value.startsWith('--')) throw new Error('请指定有效的 --plugins-dir 路径');
+  return value;
 }
 
 function getPluginsDir(customDir) {
@@ -65,100 +72,105 @@ function checkNodeVersion() {
 }
 
 function validateBundle(rootDir) {
-  for (const rel of REQUIRED_JSON) {
+  for (const rel of [...REQUIRED_JSON, ...REQUIRED_FILES]) {
     const full = join(rootDir, rel);
-    if (!existsSync(full)) {
-      throw new Error(`缺少配置文件: ${rel}`);
+    const stat = statSync(full, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.size === 0) {
+      throw new Error('缺少或损坏的运行文件 ' + rel);
     }
-    JSON.parse(readFileSync(full, 'utf8'));
-  }
-  for (const rel of REQUIRED_FILES) {
-    const full = join(rootDir, rel);
-    if (!existsSync(full) || statSync(full).size === 0) {
-      throw new Error(`缺少或损坏的运行产物: ${rel}`);
+    if (REQUIRED_JSON.includes(rel)) {
+      const parsed = JSON.parse(readFileSync(full, 'utf8'));
+      if (rel === 'plugin.json' && (parsed.name !== PLUGIN_NAME || !parsed.version)) {
+        throw new Error('插件名称或版本无效');
+      }
     }
   }
 }
 
-function removePathSafe(target) {
-  try {
-    const st = lstatSync(target);
-    if (st.isSymbolicLink() || st.isFile()) {
-      rmSync(target, { force: true });
-    } else if (st.isDirectory()) {
-      rmSync(target, { recursive: true, force: true });
-    }
-  } catch {
-    // 路径不存在时忽略
+function assertOwned(target) {
+  const stat = lstatSync(target, { throwIfNoEntry: false });
+  if (!stat) return false;
+  const manifest = join(target, 'plugin.json');
+  if (!stat.isDirectory() && !stat.isSymbolicLink()) throw new Error('安装位置已被其他文件占用');
+  if (stat.isSymbolicLink() && !statSync(target, { throwIfNoEntry: false })) {
+    throw new Error('安装位置是失效的软链接，请先确认链接目标 ' + target);
   }
+  if (!lstatSync(manifest, { throwIfNoEntry: false })?.isFile() ||
+      JSON.parse(readFileSync(manifest, 'utf8')).name !== PLUGIN_NAME) {
+    throw new Error('无法确认安装目录属于 agy-trace，已保留原目录 ' + target);
+  }
+  if (stat.isSymbolicLink()) return true;
+  const allowed = [...REQUIRED_JSON, ...REQUIRED_FILES, 'README.md', 'LICENSE'];
+  function inspect(dir, prefix = '') {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix + entry.name;
+      if (entry.isFile() && (allowed.includes(rel) || entry.name === '.DS_Store')) continue;
+      if (entry.isDirectory() && allowed.some((file) => file.startsWith(rel + '/'))) {
+        inspect(join(dir, entry.name), rel + '/');
+        continue;
+      }
+      throw new Error('发现额外文件，已保留原目录 ' + join(target, rel));
+    }
+  }
+  inspect(target);
+  return true;
 }
 
-function pathExistsOrLink(target) {
-  try {
-    lstatSync(target);
-    return true;
-  } catch {
-    return false;
-  }
+function removeInstall(target) {
+  if (lstatSync(target).isSymbolicLink()) unlinkSync(target);
+  else rmSync(target, { recursive: true });
 }
 
 function cmdInstall(args) {
   checkNodeVersion();
   const useSymlink = args.includes('--symlink');
-  const customDir = parseFlagValue(args, '--plugins-dir');
-
-  try {
-    validateBundle(PKG_ROOT);
-  } catch (err) {
-    console.error(`安装包完整性校验失败: ${err instanceof Error ? err.message : String(err)}`);
-    console.error('若在源码目录运行，请先执行 npm run build。');
-    process.exit(1);
-  }
-
+  const customDir = pluginsOption(args);
+  validateBundle(PKG_ROOT);
   const pluginsDir = getPluginsDir(customDir);
   const targetDir = getTargetDir(customDir);
   mkdirSync(pluginsDir, { recursive: true });
-
-  const suffix = `${process.pid}-${Date.now()}`;
-  const stagingDir = join(pluginsDir, `.${PLUGIN_NAME}.staging-${suffix}`);
-  const backupDir = join(pluginsDir, `.${PLUGIN_NAME}.backup-${suffix}`);
-  let backedUp = false;
-
+  const target = join(realpathSync(pluginsDir), PLUGIN_NAME);
+  const source = realpathSync(PKG_ROOT);
+  const inside = relative(target, source);
+  if (!isAbsolute(inside) && inside !== '..' && !inside.startsWith('..' + sep)) {
+    throw new Error('安装目标包含当前安装源，已取消');
+  }
+  const existing = assertOwned(targetDir);
+  const temp = mkdtempSync(join(pluginsDir, '.' + PLUGIN_NAME + '-'));
+  const staging = join(temp, 'new');
+  const backup = join(temp, 'previous');
+  let retained = false;
   try {
     if (useSymlink) {
-      symlinkSync(PKG_ROOT, stagingDir, process.platform === 'win32' ? 'junction' : 'dir');
+      symlinkSync(PKG_ROOT, staging, process.platform === 'win32' ? 'junction' : 'dir');
     } else {
-      mkdirSync(stagingDir, { recursive: true });
-      for (const entry of RUNTIME_ENTRIES) {
-        const src = join(PKG_ROOT, entry);
-        if (existsSync(src)) {
-          cpSync(src, join(stagingDir, entry), { recursive: true });
+      for (const entry of [...REQUIRED_JSON, ...REQUIRED_FILES]) {
+        const dest = join(staging, entry);
+        mkdirSync(dirname(dest), { recursive: true });
+        copyFileSync(join(PKG_ROOT, entry), dest);
+      }
+    }
+    validateBundle(staging);
+    if (existing) renameSync(targetDir, backup);
+    try {
+      renameSync(staging, targetDir);
+    } catch (error) {
+      if (existing) {
+        retained = true;
+        try {
+          renameSync(backup, targetDir);
+          retained = false;
+        } catch (rollback) {
+          throw new Error('安装失败 ' + error.message + '，恢复失败 ' + rollback.message + '，原目录位于 ' + backup);
         }
       }
-      validateBundle(stagingDir);
+      throw error;
     }
-
-    if (pathExistsOrLink(targetDir)) {
-      renameSync(targetDir, backupDir);
-      backedUp = true;
+  } finally {
+    if (!retained) {
+      try { rmSync(temp, { recursive: true }); }
+      catch (error) { console.warn('未能清理临时目录 ' + temp + '，' + error.message); }
     }
-
-    renameSync(stagingDir, targetDir);
-
-    if (backedUp) {
-      removePathSafe(backupDir);
-    }
-  } catch (err) {
-    removePathSafe(stagingDir);
-    if (backedUp && !pathExistsOrLink(targetDir) && pathExistsOrLink(backupDir)) {
-      try {
-        renameSync(backupDir, targetDir);
-      } catch {
-        // 回滚失败交由下方报错提示
-      }
-    }
-    console.error(`安装失败（已回滚）: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
   }
 
   console.log(`agy-trace v${readVersion()} 安装完成：${targetDir}`);
@@ -166,21 +178,29 @@ function cmdInstall(args) {
 }
 
 function cmdUninstall(args) {
-  const customDir = parseFlagValue(args, '--plugins-dir');
+  const customDir = pluginsOption(args);
   const targetDir = getTargetDir(customDir);
-  if (!pathExistsOrLink(targetDir)) {
+  if (!assertOwned(targetDir)) {
     console.log(`未检测到已安装的 agy-trace：${targetDir}`);
     return;
   }
-  removePathSafe(targetDir);
+  removeInstall(targetDir);
   console.log(`已卸载 agy-trace：${targetDir}`);
 }
 
 function cmdDoctor(args) {
-  const customDir = parseFlagValue(args, '--plugins-dir');
+  const customDir = pluginsOption(args);
   const major = Number(process.versions.node.split('.')[0] || 0);
   const targetDir = getTargetDir(customDir);
-  const appDataDir = join(homedir(), '.gemini', 'antigravity');
+  const appDataDir = process.env.ANTIGRAVITY_APP_DATA_DIR || join(homedir(), '.gemini', 'antigravity');
+  const readable = (path) => {
+    try {
+      accessSync(path, constants.R_OK);
+      return statSync(path).isDirectory();
+    } catch { return false; }
+  };
+  let sqlite = false;
+  try { sqlite = !!createRequire(import.meta.url)('node:sqlite').DatabaseSync; } catch {}
   let bundleOk = false;
   let bundleDetail = '完整';
   try {
@@ -192,10 +212,10 @@ function cmdDoctor(args) {
 
   const checks = [
     ['Node.js >= 22', major >= 22, process.version],
-    ['插件安装目录', pathExistsOrLink(targetDir), targetDir],
+    ['插件安装目录', existsSync(targetDir), targetDir],
     ['产物与配置完整性', bundleOk, bundleDetail],
     ['已安装版本', bundleOk, `v${readVersion(targetDir)}`],
-    ['Antigravity 数据目录', existsSync(appDataDir), appDataDir],
+    ['Antigravity 数据目录', readable(appDataDir), appDataDir],
   ];
 
   console.log(`agy-trace v${readVersion()} 环境检查：`);
@@ -204,7 +224,12 @@ function cmdDoctor(args) {
     if (!ok) allOk = false;
     console.log(`  [${ok ? 'OK' : 'FAIL'}] ${label}: ${detail}`);
   }
-  process.exit(allOk ? 0 : 1);
+  const logs = readable(join(appDataDir, 'brain'));
+  const databases = readable(join(appDataDir, 'conversations'));
+  console.log(sqlite ? '  [OK] Node SQLite 可用' : '  [WARN] Node SQLite 不可用，高级指标将回退到日志');
+  if (!databases) console.log('  [WARN] 会话数据库目录不可读，部分高级指标不可用');
+  if (!logs) console.log('  [WARN] 会话日志目录不可读，对话末尾状态条可能不可用');
+  process.exitCode = allOk ? 0 : 1;
 }
 
 function printHelp() {
@@ -224,12 +249,12 @@ function printHelp() {
 const args = process.argv.slice(2);
 const cmd = args[0] || 'help';
 
-if (cmd === 'install') {
-  cmdInstall(args.slice(1));
-} else if (cmd === 'uninstall') {
-  cmdUninstall(args.slice(1));
-} else if (cmd === 'doctor') {
-  cmdDoctor(args.slice(1));
-} else {
-  printHelp();
+try {
+  if (cmd === 'install') cmdInstall(args.slice(1));
+  else if (cmd === 'uninstall') cmdUninstall(args.slice(1));
+  else if (cmd === 'doctor') cmdDoctor(args.slice(1));
+  else printHelp();
+} catch (error) {
+  console.error('agy-trace ' + cmd + ' 失败，' + error.message);
+  process.exitCode = 1;
 }

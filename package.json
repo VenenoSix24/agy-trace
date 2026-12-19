@@ -34,7 +34,10 @@
     "prepare": "npm run build",
     "prepublishOnly": "npm run typecheck && npm run build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "test": "node --test --import tsx tests/*.test.ts"
+    "test": "node --test --import tsx tests/*.test.ts",
+    "sync-version": "node scripts/validate.mjs --sync",
+    "validate": "node scripts/validate.mjs",
+    "verify": "npm run typecheck && npm test && npm run validate"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.0.0",

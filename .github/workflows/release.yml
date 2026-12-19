@@ -19,7 +19,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck && npm run build
+      - run: npm run verify
       - name: 打包免构建插件压缩包
         run: |
           mkdir -p release/agy-trace

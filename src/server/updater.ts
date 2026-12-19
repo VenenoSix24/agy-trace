@@ -1,3 +1,4 @@
+import pkg from '../../package.json' with { type: 'json' };
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,14 +32,14 @@ export function readPluginMeta(): PluginMeta {
         repository?: unknown;
       };
       return {
-        version: typeof parsed.version === 'string' ? parsed.version : '0.3.2',
+        version: typeof parsed.version === 'string' ? parsed.version : pkg.version,
         repoSlug: parseRepoSlug(parsed.repository),
       };
     }
   } catch {
     // 使用默认值
   }
-  return { version: '0.3.2', repoSlug: '' };
+  return { version: pkg.version, repoSlug: '' };
 }
 
 function compareSemver(a: string, b: string): number {

@@ -256,7 +256,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const settings = loadSettings(dataDir);
       const convId = id || undefined;
       const view = args.view === 'overview' ? 'overview' : 'session';
-      const metaMap = await fetchConversationMetaMap();
+      const metaMap = await fetchConversationMetaMap(convId);
       // 首屏不扫全量历史 SQLite，列表改为下拉展开时按需懒加载
       const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false, metaMap);
       const content = [{ type: 'text', text: formatSummaryText(snapshot) }];
@@ -271,7 +271,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     if (name === 'get_snapshot') {
       const settings = loadSettings(dataDir);
       const convId = id || undefined;
-      const metaMap = await fetchConversationMetaMap();
+      const metaMap = await fetchConversationMetaMap(convId);
       const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false, metaMap);
       return {
         content: [{ type: 'text', text: 'ok' }],

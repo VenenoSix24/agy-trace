@@ -14,7 +14,7 @@ import {
 } from '../server/state-store.js';
 import { sanitizeError, validConversationId } from '../server/local-data.js';
 import { getInlineMetrics, getRangeStartMs } from '../server/metrics.js';
-import { readTranscript, type TranscriptData } from '../server/transcript-reader.js';
+import { readHookTranscript, type TranscriptData } from '../server/transcript-reader.js';
 import { formatCompactTokens } from '../shared/format.js';
 
 // 官方 Lifecycle Hooks 入口（严格 Fail-Open，零外部请求）
@@ -125,7 +125,7 @@ export function handleHookEvent(
   if (!validConversationId(convId)) return {};
 
   const settings = loadSettings(dataDir);
-  const tr = event === 'PostInvocation' ? readTranscript(appDataDir, convId) : null;
+  const tr = event === 'PostInvocation' ? readHookTranscript(appDataDir, convId) : null;
   const last = tr?.plannerSteps.at(-1);
   const current = last && last.stepIndex >= (payload.initialNumSteps ?? 0) ? last : undefined;
   let markdown: string | undefined;

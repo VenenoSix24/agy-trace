@@ -2,8 +2,7 @@ node_modules/
 dist/
 docs/
 tests/*
-!tests/privacy.test.ts
-!tests/accuracy.test.ts
+!tests/*.test.ts
 .DS_Store
 *.log
 *.tmp
