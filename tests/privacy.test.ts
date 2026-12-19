@@ -117,12 +117,16 @@ test('状态条只输出 user_markdown，不发模型消息或强制续写', (t)
   const { app, data } = fixture(t);
   const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected network'); });
   const payload = { hookEventName: 'PostInvocation', conversationId: 'demo', initialNumSteps: 1 };
-  for (const inlineStatusStyle of ['icon', 'text'] as const) {
+  const expected = {
+    icon: '**`TRACE`** `🪙 用量 200`', text: '**`TRACE`** `用量 200`',
+    tags: '`🪙 200`', minimal: '`200 Token`', progress: '`🪙 200`',
+  };
+  for (const inlineStatusStyle of Object.keys(expected) as (keyof typeof expected)[]) {
     const styleData = join(data, inlineStatusStyle);
     saveSettings(styleData, { inlineStatusStyle, inlineStatusMetrics: ['turnTokens'] });
-    const label = inlineStatusStyle === 'icon' ? '🪙 用量 200' : '用量 200';
+    assert.equal(loadSettings(styleData).inlineStatusStyle, inlineStatusStyle);
     assert.deepEqual(handleHookEvent(payload, app, styleData), {
-      injectSteps: [{ systemMessage: { systemMessage: '', metadata: { user_markdown: '**`TRACE`** `' + label + '`' } } }],
+      injectSteps: [{ systemMessage: { systemMessage: '', metadata: { user_markdown: expected[inlineStatusStyle] } } }],
     });
   }
   saveSettings(data, { inlineStatusEnabled: false });

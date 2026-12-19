@@ -1,6 +1,7 @@
 export type TimeRange = 'all' | 'day' | 'week' | 'month';
 
-export type InlineStatusStyle = 'icon' | 'text';
+export const STATUS_STYLES = ['icon', 'text', 'tags', 'minimal', 'progress'] as const;
+export type InlineStatusStyle = typeof STATUS_STYLES[number];
 export type InlineStatusMetric = 'tps' | 'ttft' | 'cache' | 'context' | 'turnTokens';
 
 export const ALL_INLINE_METRICS: InlineStatusMetric[] = [

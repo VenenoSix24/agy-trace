@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Copy, ExternalLink, Minus, Plus, RefreshCw } from 'lucide-react';
+import { StatusOptions } from './status-options';
 import type {
-  InlineStatusMetric,
-  InlineStatusStyle,
   TraceSettings,
   UpdateCheckResult,
 } from '../../shared/types';
@@ -25,14 +24,6 @@ const REFRESH_OPTIONS = [
   { ms: 3000, label: '3s' },
   { ms: 5000, label: '5s' },
   { ms: 10000, label: '10s' },
-];
-
-const METRIC_CHIPS: { id: InlineStatusMetric; label: string; icon: string; sample: string }[] = [
-  { id: 'tps', label: '速度', icon: '🚀', sample: '64.5 t/s' },
-  { id: 'ttft', label: '首字', icon: '⏳', sample: '0.82s' },
-  { id: 'cache', label: '缓存', icon: '📦', sample: '86%' },
-  { id: 'context', label: '上下文', icon: '📊', sample: '42%' },
-  { id: 'turnTokens', label: '用量', icon: '🪙', sample: '1.2k' },
 ];
 
 const THRESHOLD_TICKS = [3, 4, 5, 6, 7, 8, 9, 10];
@@ -136,27 +127,6 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const thresholdPct = ((settings.loopBreakerThreshold - 3) / (10 - 3)) * 100;
-  const selectedSet = new Set(settings.inlineStatusMetrics);
-
-  const toggleMetric = (id: InlineStatusMetric) => {
-    const next = new Set(selectedSet);
-    if (next.has(id)) {
-      if (next.size <= 1) return;
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
-    const ordered = METRIC_CHIPS.map((m) => m.id).filter((m) => next.has(m));
-    onUpdate({ inlineStatusMetrics: ordered });
-  };
-
-  const previewText = METRIC_CHIPS.filter((m) => selectedSet.has(m.id))
-    .map((m) =>
-      settings.inlineStatusStyle === 'icon'
-        ? `${m.icon} ${m.label} ${m.sample}`
-        : `${m.label} ${m.sample}`,
-    )
-    .join(' · ');
 
   return (
     <div className="stack settings text-xs">
@@ -184,117 +154,7 @@ export function SettingsView({
           />
         </div>
 
-        <div
-          className="pt-3.5 space-y-3.5"
-          style={{
-            borderTop: '1px solid var(--line-subtle)',
-            opacity: settings.inlineStatusEnabled ? 1 : 0.55,
-          }}
-        >
-          {/* 风格切换 */}
-          <div className="flex items-center justify-between gap-2">
-            <span style={{ color: 'var(--fg-secondary)' }}>展示风格</span>
-            <div
-              className="inline-flex p-0.5 rounded-lg gap-0.5"
-              style={{
-                background: 'var(--bg-subtle)',
-                border: '1px solid var(--line-subtle)',
-              }}
-            >
-              {(['icon', 'text'] as InlineStatusStyle[]).map((styleId) => {
-                const active = settings.inlineStatusStyle === styleId;
-                return (
-                  <button
-                    key={styleId}
-                    type="button"
-                    onClick={() => onUpdate({ inlineStatusStyle: styleId })}
-                    className="px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
-                    style={{
-                      background: active ? '#3b82f6' : 'transparent',
-                      color: active ? '#ffffff' : 'var(--fg-secondary)',
-                    }}
-                  >
-                    {styleId === 'icon' ? '图标版' : '文字版'}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 自定义显示指标 */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span style={{ color: 'var(--fg-secondary)' }}>显示指标</span>
-              <span className="num text-[10px]" style={{ color: 'var(--fg-muted)' }}>
-                已选 {selectedSet.size}/{METRIC_CHIPS.length}
-              </span>
-            </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {METRIC_CHIPS.map((chip) => {
-                const active = selectedSet.has(chip.id);
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() => toggleMetric(chip.id)}
-                    className="py-1.5 rounded-lg text-[11px] font-medium text-center cursor-pointer transition-colors"
-                    style={
-                      active
-                        ? {
-                            background: 'rgba(59, 130, 246, 0.14)',
-                            color: '#3b82f6',
-                            border: '1px solid rgba(59, 130, 246, 0.32)',
-                          }
-                        : {
-                            background: 'var(--bg-subtle)',
-                            color: 'var(--fg-muted)',
-                            border: '1px solid var(--line-subtle)',
-                          }
-                    }
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 独立预览框 */}
-          <div
-            className="p-2.5 rounded-xl space-y-1.5"
-            style={{
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--line-subtle)',
-            }}
-          >
-            <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--fg-muted)' }}>
-              <span>效果预览</span>
-              <span>新回复生效</span>
-            </div>
-            <div className="flex items-start gap-1.5 font-mono text-[11px] leading-relaxed">
-              <span
-                className="px-1.5 py-0.5 rounded font-bold shrink-0"
-                style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--line-primary)',
-                  color: 'var(--fg-primary)',
-                }}
-              >
-                TRACE
-              </span>
-              <span
-                className="px-2 py-0.5 rounded flex-1 min-w-0 break-words"
-                style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--line-subtle)',
-                  color: 'var(--fg-primary)',
-                }}
-              >
-                {previewText}
-              </span>
-            </div>
-          </div>
-        </div>
+        <StatusOptions settings={settings} onUpdate={onUpdate} />
       </div>
 
       {/* 2. 连续相同报错提醒 */}
