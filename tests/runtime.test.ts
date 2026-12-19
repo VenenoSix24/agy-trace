@@ -195,17 +195,20 @@ test('WAL 更新和高级指标开关都会刷新总览，数据库追平后没�
   mkdirSync(join(root, 'conversations'));
   writeFileSync(log, line(1));
   const db = new DatabaseSync(join(root, 'conversations', 'demo.db'));
-  t.after(() => db.close());
-  db.exec("PRAGMA journal_mode=WAL; CREATE TABLE gen_metadata(idx INTEGER, data BLOB); INSERT INTO gen_metadata VALUES(1, X'0A082206100A1832285A1001')");
-  const total = () => buildOverviewSummary(root, data, 'all').tokens.total;
-  assert.equal(total(), 150);
-  saveSettings(data, { advancedMetrics: false });
-  assert.equal(total(), 100);
-  saveSettings(data, { advancedMetrics: true });
-  assert.equal(total(), 150);
-  appendFileSync(log, line(2));
-  assert.equal(total(), 250);
-  db.exec("INSERT INTO gen_metadata VALUES(2, X'0A082206100A1832285A1002')");
-  assert.equal(total(), 300);
-  assert.equal(total(), buildSessionSnapshot(root, data, DEFAULT_SETTINGS, 'demo', false).tokens.total);
+  try {
+    db.exec("PRAGMA journal_mode=WAL; CREATE TABLE gen_metadata(idx INTEGER, data BLOB); INSERT INTO gen_metadata VALUES(1, X'0A082206100A1832285A1001')");
+    const total = () => buildOverviewSummary(root, data, 'all').tokens.total;
+    assert.equal(total(), 150);
+    saveSettings(data, { advancedMetrics: false });
+    assert.equal(total(), 100);
+    saveSettings(data, { advancedMetrics: true });
+    assert.equal(total(), 150);
+    appendFileSync(log, line(2));
+    assert.equal(total(), 250);
+    db.exec("INSERT INTO gen_metadata VALUES(2, X'0A082206100A1832285A1002')");
+    assert.equal(total(), 300);
+    assert.equal(total(), buildSessionSnapshot(root, data, DEFAULT_SETTINGS, 'demo', false).tokens.total);
+  } finally {
+    db.close();
+  }
 });

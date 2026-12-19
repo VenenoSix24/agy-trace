@@ -130,35 +130,38 @@ test('SQLite 空记录、写入延迟及追平，整轮加权速度与首字延�
   const { DatabaseSync } = await import('node:sqlite');
   mkdirSync(join(root, 'conversations'));
   const db = new DatabaseSync(join(root, 'conversations/demo.db'));
-  t.after(() => db.close());
-  db.exec("CREATE TABLE gen_metadata(idx INTEGER, data BLOB); INSERT INTO gen_metadata VALUES(0, X'00')");
-  append(user(0), { ...reply(1, 10, 90, 100), tool_calls: [{ name: 'read' }] }, reply(2, 50, 0, 60));
-  assert.equal(snapshot().dataSource, 'transcript');
-  const insert = (idx: number, usage: number[], ttft: number, stream: number) => {
-    const chat = [34, usage.length, ...usage, 90, 2, 8, ttft, 98, 2, 8, stream];
-    db.prepare('INSERT INTO gen_metadata VALUES(?, ?)').run(idx, Buffer.from([10, chat.length, ...chat, 16, idx]));
-  };
-  insert(1, [16, 10, 24, 100, 40, 90, 72, 40, 80, 60], 1, 2);
-  const lag = snapshot();
-  assert.equal(lag.dataSource, 'mixed');
-  assert.equal(lag.tokens.total, 310);
-  assert.equal(lag.speed.latestTps, null);
-  assert.equal(lag.speed.latestTtftMs, null);
-  assert.equal(lag.speed.avgTps, 50);
-  assert.equal(lag.tokens.unclassified, 60);
-  insert(2, [16, 50, 24, 60], 2, 1);
-  const synced = snapshot();
-  assert.equal(synced.dataSource, 'db');
-  assert.equal(synced.tokens.total, lag.tokens.total);
-  assert.equal(synced.speed.latestTps, 60);
-  assert.equal(synced.speed.latestTtftMs, 2000);
-  assert.equal(synced.tokens.thinking, 40);
-  assert.equal(synced.tokens.response, 60);
-  assert.equal(synced.tokens.unclassified, 60);
-  const text = JSON.stringify(hook('PostInvocation', { initialNumSteps: 2 }));
-  assert.match(text, /速度 53.3 t\/s.*首字 1.00s.*缓存 60%.*用量 310/);
-  const [last, first] = synced.turns;
-  assert.deepEqual(detectNodeEvents([{ ...first, inputTokens: 60000 }, { ...last, model: 'other' }]), []);
+  try {
+    db.exec("CREATE TABLE gen_metadata(idx INTEGER, data BLOB); INSERT INTO gen_metadata VALUES(0, X'00')");
+    append(user(0), { ...reply(1, 10, 90, 100), tool_calls: [{ name: 'read' }] }, reply(2, 50, 0, 60));
+    assert.equal(snapshot().dataSource, 'transcript');
+    const insert = (idx: number, usage: number[], ttft: number, stream: number) => {
+      const chat = [34, usage.length, ...usage, 90, 2, 8, ttft, 98, 2, 8, stream];
+      db.prepare('INSERT INTO gen_metadata VALUES(?, ?)').run(idx, Buffer.from([10, chat.length, ...chat, 16, idx]));
+    };
+    insert(1, [16, 10, 24, 100, 40, 90, 72, 40, 80, 60], 1, 2);
+    const lag = snapshot();
+    assert.equal(lag.dataSource, 'mixed');
+    assert.equal(lag.tokens.total, 310);
+    assert.equal(lag.speed.latestTps, null);
+    assert.equal(lag.speed.latestTtftMs, null);
+    assert.equal(lag.speed.avgTps, 50);
+    assert.equal(lag.tokens.unclassified, 60);
+    insert(2, [16, 50, 24, 60], 2, 1);
+    const synced = snapshot();
+    assert.equal(synced.dataSource, 'db');
+    assert.equal(synced.tokens.total, lag.tokens.total);
+    assert.equal(synced.speed.latestTps, 60);
+    assert.equal(synced.speed.latestTtftMs, 2000);
+    assert.equal(synced.tokens.thinking, 40);
+    assert.equal(synced.tokens.response, 60);
+    assert.equal(synced.tokens.unclassified, 60);
+    const text = JSON.stringify(hook('PostInvocation', { initialNumSteps: 2 }));
+    assert.match(text, /速度 53.3 t\/s.*首字 1.00s.*缓存 60%.*用量 310/);
+    const [last, first] = synced.turns;
+    assert.deepEqual(detectNodeEvents([{ ...first, inputTokens: 60000 }, { ...last, model: 'other' }]), []);
+  } finally {
+    db.close();
+  }
 });
 
 test('无步骤索引时仅合并能对齐的日志增量，状态条关闭时仍测量请求用时', async (t) => {
