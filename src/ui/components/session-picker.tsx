@@ -5,6 +5,7 @@ import { formatTimeShort, formatTokens } from '../utils/format';
 
 interface SessionPickerProps {
   currentId: string;
+  hideTitles: boolean;
   currentTitle: string;
   isManualLocked: boolean;
   isRunning: boolean;
@@ -19,6 +20,7 @@ interface SessionPickerProps {
 export function SessionPicker({
   currentId,
   currentTitle,
+  hideTitles,
   isManualLocked,
   isRunning,
   refreshing,
@@ -27,6 +29,8 @@ export function SessionPicker({
   onOpenDropdown,
   onRefresh,
 }: SessionPickerProps) {
+  const titleFor = (id: string, title: string) => hideTitles && id ? '会话 ' + id.slice(0, 8) : title;
+  const displayTitle = titleFor(currentId, currentTitle);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -58,7 +62,7 @@ export function SessionPicker({
             setOpen(next);
             if (next) onOpenDropdown();
           }}
-          title={currentTitle}
+          title={displayTitle}
           className="flex-1 min-w-0 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
           style={{
             background: 'var(--bg-card)',
@@ -72,7 +76,7 @@ export function SessionPicker({
                 background: isRunning ? 'var(--accent-info)' : 'var(--accent-success)',
               }}
             />
-            <span className="text-[13px] font-medium truncate">{currentTitle}</span>
+            <span className="text-[13px] font-medium truncate">{displayTitle}</span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span
@@ -173,7 +177,7 @@ export function SessionPicker({
                             opacity: s.isRunning ? 1 : 0.45,
                           }}
                         />
-                        <span className="text-xs font-medium truncate">{s.title}</span>
+                        <span className="text-xs font-medium truncate">{titleFor(s.id, s.title)}</span>
                       </div>
                       <div
                         className="pl-3 text-[11px] num truncate"

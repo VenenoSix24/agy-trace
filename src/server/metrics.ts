@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   ContextCategory,
@@ -13,15 +13,15 @@ import type {
   TraceSettings,
   TurnStat,
 } from '../shared/types.js';
+import { DEFAULT_SETTINGS } from '../shared/types.js';
 import { formatCompactTokens } from '../shared/format.js';
 import { readConversationDb, type DecodedGeneration } from './db-reader.js';
-import { readTranscript, type TranscriptData } from './transcript-reader.js';
-import { loadHookStore, type ToolRecord } from './state-store.js';
+import { getTranscriptPath, readTranscript, type TranscriptData } from './transcript-reader.js';
+import { safeDatabasePath, validConversationId } from './local-data.js';
+import { loadHookStore, loadSettings, type ToolRecord } from './state-store.js';
 import type { ConversationMeta } from './conversation-titles.js';
 
 // 聚合单会话实时快照与跨会话用量总览
-
-const VALID_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 
 export function inferContextMaxTokens(modelName: string): number {
   const lower = modelName.toLowerCase();
@@ -73,50 +73,41 @@ interface DiscoveredSession {
   updatedAtMs: number;
 }
 
-export function discoverSessions(appDataDir: string, limit = 60): DiscoveredSession[] {
+export function discoverSessions(appDataDir: string, limit = 60, advancedMetrics = true): DiscoveredSession[] {
   const found = new Map<string, number>();
 
-  const convDir = join(appDataDir, 'conversations');
-  if (existsSync(convDir)) {
+  function listFiles(name: string) {
+    const dir = join(appDataDir, name);
     try {
-      for (const name of readdirSync(convDir)) {
-        if (!name.endsWith('.db')) continue;
-        const id = name.slice(0, -3);
-        if (!VALID_ID_RE.test(id)) continue;
-        try {
-          const dbMtime = statSync(join(convDir, name)).mtimeMs;
-          let walMtime = 0;
-          try {
-            walMtime = statSync(join(convDir, `${name}-wal`)).mtimeMs;
-          } catch {
-            // 无 wal 文件
-          }
-          found.set(id, Math.max(found.get(id) || 0, dbMtime, walMtime));
-        } catch {
-          // 跳过不可读文件
-        }
-      }
+      return lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() ? readdirSync(dir) : [];
     } catch {
-      // 跳过不可读目录
+      return [];
     }
   }
 
-  const brainDir = join(appDataDir, 'brain');
-  if (existsSync(brainDir)) {
-    try {
-      for (const id of readdirSync(brainDir)) {
-        if (!VALID_ID_RE.test(id)) continue;
-        const tPath = join(brainDir, id, '.system_generated', 'logs', 'transcript.jsonl');
-        if (!existsSync(tPath)) continue;
-        try {
-          const mtime = statSync(tPath).mtimeMs;
-          found.set(id, Math.max(found.get(id) || 0, mtime));
-        } catch {
-          // 跳过不可读文件
-        }
+  if (advancedMetrics) {
+    for (const name of listFiles('conversations')) {
+      if (!name.endsWith('.db')) continue;
+      const id = name.slice(0, -3);
+      const file = safeDatabasePath(appDataDir, id);
+      if (!file) continue;
+      try {
+        const db = statSync(file);
+        const wal = lstatSync(file + '-wal', { throwIfNoEntry: false });
+        found.set(id, Math.max(db.mtimeMs, wal?.mtimeMs || 0));
+      } catch {
+        continue;
       }
+    }
+  }
+
+  for (const id of listFiles('brain')) {
+    const file = getTranscriptPath(appDataDir, id);
+    if (!file) continue;
+    try {
+      found.set(id, Math.max(found.get(id) || 0, statSync(file).mtimeMs));
     } catch {
-      // 跳过不可读目录
+      continue;
     }
   }
 
@@ -237,8 +228,11 @@ function loadSessionTurns(
   appDataDir: string,
   conversationId: string,
   fallbackUpdatedMs: number,
+  settings: TraceSettings,
 ): LoadedSessionTurns {
-  const db = conversationId ? readConversationDb(appDataDir, conversationId) : null;
+  const db = settings.advancedMetrics && conversationId
+    ? readConversationDb(appDataDir, conversationId)
+    : null;
   const transcript = conversationId ? readTranscript(appDataDir, conversationId) : null;
 
   if (db && db.generations.length > 0) {
@@ -420,9 +414,10 @@ function getRealSessionTimestamp(
   appDataDir: string,
   id: string,
   fallbackMtimeMs: number,
+  settings: TraceSettings,
   hookUpdatedMs?: number,
 ): number {
-  const loaded = loadSessionTurns(appDataDir, id, fallbackMtimeMs);
+  const loaded = loadSessionTurns(appDataDir, id, fallbackMtimeMs, settings);
   const lastTurnTs = loaded.turns[loaded.turns.length - 1]?.timestampMs || 0;
   return Math.max(lastTurnTs, hookUpdatedMs || 0);
 }
@@ -432,11 +427,12 @@ export function buildAvailableSessions(
   discovered: DiscoveredSession[],
   metaMap?: Map<string, ConversationMeta>,
   hookConversations?: Record<string, { lastUpdatedMs?: number }>,
+  settings: TraceSettings = DEFAULT_SETTINGS,
 ): SessionSummaryItem[] {
   return discovered
     .slice(0, 18)
     .map((item) => {
-      const loaded = loadSessionTurns(appDataDir, item.id, item.updatedAtMs);
+      const loaded = loadSessionTurns(appDataDir, item.id, item.updatedAtMs, settings);
       const totalTokens = loaded.turns.reduce(
         (sum, t) => sum + t.inputTokens + t.cacheReadTokens + t.outputTokens,
         0,
@@ -447,7 +443,9 @@ export function buildAvailableSessions(
       const realTs = Math.max(lastTurnTs, hookTs) || item.updatedAtMs;
       return {
         id: item.id,
-        title: resolveSessionTitle(item.id, metaMap, loaded.transcript),
+        title: settings.hideTitles
+          ? resolveSessionTitle(item.id)
+          : resolveSessionTitle(item.id, metaMap, loaded.transcript),
         updatedAtMs: realTs,
         model,
         totalTokens,
@@ -464,9 +462,10 @@ export function listAvailableSessions(
   dataDir: string,
   metaMap?: Map<string, ConversationMeta>,
 ): SessionSummaryItem[] {
-  const discovered = discoverSessions(appDataDir, 20);
+  const settings = loadSettings(dataDir);
+  const discovered = discoverSessions(appDataDir, 20, settings.advancedMetrics);
   const hookStore = loadHookStore(dataDir);
-  return buildAvailableSessions(appDataDir, discovered, metaMap, hookStore.conversations);
+  return buildAvailableSessions(appDataDir, discovered, metaMap, hookStore.conversations, settings);
 }
 
 /** 获取指定会话（或最新活跃会话）的实时状态快照 */
@@ -479,10 +478,10 @@ export function buildSessionSnapshot(
   metaMap?: Map<string, ConversationMeta>,
 ): SessionSnapshot {
   const hookStore = loadHookStore(dataDir);
-  const discovered = discoverSessions(appDataDir, includeSessionList ? 20 : 8);
+  const discovered = discoverSessions(appDataDir, includeSessionList ? 20 : 8, settings.advancedMetrics);
 
   let targetId =
-    requestedConversationId && VALID_ID_RE.test(requestedConversationId)
+    requestedConversationId && validConversationId(requestedConversationId)
       ? requestedConversationId
       : '';
   if (!targetId) {
@@ -494,7 +493,7 @@ export function buildSessionSnapshot(
       targetId = runningId;
     } else if (
       hookStore.lastConversationId &&
-      VALID_ID_RE.test(hookStore.lastConversationId) &&
+      validConversationId(hookStore.lastConversationId) &&
       discovered.some((d) => d.id === hookStore.lastConversationId)
     ) {
       targetId = hookStore.lastConversationId;
@@ -506,6 +505,7 @@ export function buildSessionSnapshot(
           appDataDir,
           d.id,
           d.updatedAtMs,
+          settings,
           hookStore.conversations[d.id]?.lastUpdatedMs,
         );
         if (ts > bestTs) {
@@ -523,7 +523,7 @@ export function buildSessionSnapshot(
   const fallbackUpdatedMs =
     discovered.find((d) => d.id === targetId)?.updatedAtMs || hookState?.lastUpdatedMs || Date.now();
 
-  const loaded = loadSessionTurns(appDataDir, targetId, fallbackUpdatedMs);
+  const loaded = loadSessionTurns(appDataDir, targetId, fallbackUpdatedMs, settings);
   const { turns, transcript } = loaded;
   const latestTurn = turns[turns.length - 1];
   const model = latestTurn?.model || hookState?.modelName || '未检测到会话';
@@ -564,7 +564,9 @@ export function buildSessionSnapshot(
 
   return {
     conversationId: targetId,
-    conversationTitle: resolveSessionTitle(targetId, metaMap, transcript),
+    conversationTitle: settings.hideTitles
+      ? resolveSessionTitle(targetId)
+      : resolveSessionTitle(targetId, metaMap, transcript),
     model,
     dataSource: loaded.dataSource,
     updatedAtMs: fallbackUpdatedMs,
@@ -598,7 +600,7 @@ export function buildSessionSnapshot(
     loopAlert,
     tools: toToolStats(hookState?.tools || {}, transcript?.toolCounts).slice(0, 10),
     availableSessions: includeSessionList
-      ? buildAvailableSessions(appDataDir, discovered, metaMap, hookStore.conversations)
+      ? buildAvailableSessions(appDataDir, discovered, metaMap, hookStore.conversations, settings)
       : [],
   };
 }
@@ -626,7 +628,8 @@ export function buildOverviewSummary(
   nowMs = Date.now(),
 ): OverviewSummary {
   const startMs = getRangeStartMs(range, nowMs);
-  const sessions = discoverSessions(appDataDir, 200);
+  const settings = loadSettings(dataDir);
+  const sessions = discoverSessions(appDataDir, 200, settings.advancedMetrics);
   const hookStore = loadHookStore(dataDir);
 
   let sessionCount = 0;
@@ -634,7 +637,7 @@ export function buildOverviewSummary(
 
   for (const s of sessions) {
     if (startMs > 0 && s.updatedAtMs < startMs) continue;
-    const loaded = loadSessionTurns(appDataDir, s.id, s.updatedAtMs);
+    const loaded = loadSessionTurns(appDataDir, s.id, s.updatedAtMs, settings);
     const filtered =
       startMs > 0 ? loaded.turns.filter((t) => t.timestampMs >= startMs) : loaded.turns;
     if (filtered.length > 0) {

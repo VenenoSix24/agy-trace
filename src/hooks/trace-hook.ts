@@ -10,6 +10,7 @@ import {
   saveHookStore,
   type ToolRecord,
 } from '../server/state-store.js';
+import { sanitizeError, validConversationId } from '../server/local-data.js';
 import { buildSessionSnapshot } from '../server/metrics.js';
 import { readTranscript } from '../server/transcript-reader.js';
 import { formatCompactTokens } from '../shared/format.js';
@@ -57,7 +58,9 @@ function recordToolMetric(
   durationMs: number,
   failed: boolean,
 ): void {
-  const rec = bucket[toolName] || { calls: 0, failures: 0, totalDurationMs: 0, maxDurationMs: 0 };
+  const rec = Object.hasOwn(bucket, toolName)
+    ? bucket[toolName]
+    : { calls: 0, failures: 0, totalDurationMs: 0, maxDurationMs: 0 };
   rec.calls += 1;
   if (failed) rec.failures += 1;
   rec.totalDurationMs += durationMs;
@@ -74,7 +77,7 @@ export function handleHookEvent(
 ): Record<string, unknown> {
   const event = String(payload.hookEventName || '');
   const convId = String(payload.conversationId || '').trim();
-  if (!convId) return {};
+  if (!validConversationId(convId)) return {};
 
   const settings = loadSettings(dataDir);
   const store = loadHookStore(dataDir);
@@ -207,7 +210,7 @@ export function handleHookEvent(
         state.loop.count = 1;
         state.loop.hintInjectedForSig = '';
       }
-      state.loop.lastError = errorText.slice(0, 200);
+      state.loop.lastError = sanitizeError(errorText);
     } else {
       state.loop.lastSignature = '';
       state.loop.count = 0;

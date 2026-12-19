@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { statSync } from 'node:fs';
+import { safeDatabasePath } from './local-data.js';
 import type { ContextCategory } from '../shared/types.js';
 import {
   decodeFields,
@@ -168,8 +168,8 @@ function decodeStepTimestampMs(metadataBytes: Uint8Array | null | undefined): nu
 /** 只读加载指定会话的本地 SQLite 数据库 */
 export function readConversationDb(appDataDir: string, conversationId: string): DbConversationData | null {
   if (!sqliteMod) return null;
-  const dbPath = join(appDataDir, 'conversations', `${conversationId}.db`);
-  if (!existsSync(dbPath)) return null;
+  const dbPath = safeDatabasePath(appDataDir, conversationId);
+  if (!dbPath) return null;
 
   const stamp = fileStamp(dbPath);
   const cached = DB_CACHE.get(dbPath);

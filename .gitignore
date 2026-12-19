@@ -1,7 +1,8 @@
 node_modules/
 dist/
 docs/
-tests/
+tests/*
+!tests/privacy.test.ts
 .DS_Store
 *.log
 *.tmp
