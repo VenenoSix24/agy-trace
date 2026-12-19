@@ -341,3 +341,10 @@ h2 { font-size: .8125rem; font-weight: 600; }
   box-decoration-break: clone;
   font-size: .6875rem;
 }
+
+.usage-guide summary { justify-content: flex-start; }
+.usage-steps { padding: 0 var(--pad) var(--pad); display: grid; gap: 8px; color: var(--fg-secondary); line-height: 1.65; }
+.usage-steps ol { list-style: decimal; padding-inline-start: 1.25rem; }
+.usage-steps li::marker { color: var(--accent-info); }
+.usage-steps li + li { margin-top: 6px; }
+.usage-steps button { justify-self: start; }
