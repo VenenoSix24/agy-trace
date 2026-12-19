@@ -19,6 +19,7 @@ export function App() {
     range,
     handleSelectRange,
     snapshot,
+    snapshotStale,
     sessions,
     overview,
     settings,
@@ -90,6 +91,8 @@ export function App() {
       ) : activeTab === 'session' && snapshot ? (
         <SessionView
           snapshot={snapshot}
+          stale={snapshotStale}
+          advancedMetrics={settings.advancedMetrics}
           hideTitles={settings.hideTitles}
           sessions={sessions}
           selectedSessionId={selectedSessionId}

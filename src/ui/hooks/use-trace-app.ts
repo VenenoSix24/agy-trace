@@ -57,7 +57,12 @@ export function useTraceApp() {
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [range, setRange] = useState<TimeRange>('day');
 
-  const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
+  const [snapshot, storeSnapshot] = useState<SessionSnapshot | null>(null);
+  const [snapshotStale, setSnapshotStale] = useState(false);
+  const setSnapshot = useCallback((value: SessionSnapshot | null) => {
+    storeSnapshot(value);
+    setSnapshotStale(false);
+  }, []);
   const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [overview, setOverview] = useState<OverviewSummary | null>(null);
   const [settings, setSettings] = useState<TraceSettings>(DEFAULT_SETTINGS);
@@ -110,6 +115,7 @@ export function useTraceApp() {
           if (manual) flashNotice('已刷新');
           return true;
         }
+        setSnapshotStale(true);
         if (manual || convId !== undefined) flashNotice('会话读取失败，请重试');
         return false;
       } finally {
@@ -430,6 +436,7 @@ export function useTraceApp() {
     range,
     handleSelectRange,
     snapshot,
+    snapshotStale,
     sessions,
     overview,
     settings,

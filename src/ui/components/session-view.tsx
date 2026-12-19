@@ -7,6 +7,7 @@ import {
   formatTokens,
   formatTps,
 } from '../utils/format';
+import { PerformanceTrend } from './performance-trend';
 import { MetricStrip } from './metric-strip';
 import { ContextRingCard } from './context-ring-card';
 import { TokenBreakdownCard } from './token-breakdown-card';
@@ -16,6 +17,8 @@ interface SessionViewProps {
   snapshot: SessionSnapshot;
   sessions: SessionSummaryItem[];
   hideTitles: boolean;
+  stale: boolean;
+  advancedMetrics: boolean;
   selectedSessionId: string;
   refreshing: boolean;
   onSelectSession: (id: string) => void;
@@ -29,6 +32,8 @@ interface SessionViewProps {
 export function SessionView({
   snapshot,
   sessions,
+  stale,
+  advancedMetrics,
   hideTitles,
   selectedSessionId,
   refreshing,
@@ -135,16 +140,25 @@ export function SessionView({
         </div>
       )}
 
+      {stale && <p role="status" className="data-notice">刷新失败，当前显示上次读取的数据。</p>}
       {snapshot.dataSource === 'empty' ? (
         <div className="card p-5 text-center muted" role="status">
           暂无模型调用数据。发送消息后，统计将在这里更新。
         </div>
       ) : (
         <>
+          {(!advancedMetrics || snapshot.dataSource === 'transcript' || snapshot.dataSource === 'mixed') && (
+            <p className="data-notice">
+              {!advancedMetrics ? '高级性能指标已关闭，速度和首字延迟不可用。'
+                : snapshot.dataSource === 'transcript' ? '当前仅有会话日志，速度和首字延迟暂不可用。'
+                : '部分调用仅有日志，缺失的速度和延迟显示为 --。'}
+            </p>
+          )}
           <section className="card">
             <ContextRingCard context={snapshot.context} onCompact={onCompact} />
             <MetricStrip speed={snapshot.speed} />
           </section>
+          <PerformanceTrend key={snapshot.conversationId} turns={snapshot.turns} />
           <TokenBreakdownCard title="本会话 Token" tokens={snapshot.tokens} />
         </>
       )}

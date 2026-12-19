@@ -56,6 +56,7 @@ export function OverviewView({
         </button>
       </div>
 
+      {overview && error && <p role="status" className="data-notice">刷新失败，当前显示上次读取的总览。</p>}
       {!overview ? (
         <div className="card p-6 text-center text-xs" style={{ color: 'var(--fg-muted)' }}>
           {error ? '读取失败，请点击刷新重试' : '加载中…'}
