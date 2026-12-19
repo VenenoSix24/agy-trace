@@ -75,6 +75,8 @@ test('旧设置默认保留高级指标，关闭后会话、列表与总览都�
   writeFileSync(join(data, 'settings.json'), JSON.stringify({ inlineStatusStyle: 'text', refreshIntervalMs: 5000 }));
   assert.equal(loadSettings(data).advancedMetrics, true);
   assert.equal(loadSettings(data).hideTitles, false);
+  assert.equal(loadSettings(data).compactLayout, false);
+  saveSettings(data, { compactLayout: true });
   const snapshot = () => buildSessionSnapshot(app, data, loadSettings(data), 'demo');
   assert.equal(snapshot().dataSource, 'db');
   assert.equal(snapshot().tokens.total, 150);
@@ -92,6 +94,7 @@ test('旧设置默认保留高级指标，关闭后会话、列表与总览都�
   assert.equal(buildOverviewSummary(app, data, 'all').tokens.total, 200);
   saveSettings(data, { advancedMetrics: true });
   assert.equal(snapshot().tokens.total, 150);
+  assert.equal(loadSettings(data).compactLayout, true);
   assert.equal(loadSettings(data).inlineStatusStyle, 'text');
   assert.equal(loadSettings(data).refreshIntervalMs, 5000);
   assert.deepEqual(readFileSync(file), original);

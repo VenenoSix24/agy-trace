@@ -7,6 +7,7 @@ import {
   formatTokens,
   formatTps,
 } from '../utils/format';
+import { MetricStrip } from './metric-strip';
 import { ContextRingCard } from './context-ring-card';
 import { TokenBreakdownCard } from './token-breakdown-card';
 import { SessionPicker } from './session-picker';
@@ -16,7 +17,6 @@ interface SessionViewProps {
   sessions: SessionSummaryItem[];
   hideTitles: boolean;
   selectedSessionId: string;
-  canCompact: boolean;
   refreshing: boolean;
   onSelectSession: (id: string) => void;
   onLoadSessions: () => void;
@@ -31,7 +31,6 @@ export function SessionView({
   sessions,
   hideTitles,
   selectedSessionId,
-  canCompact,
   refreshing,
   onSelectSession,
   onLoadSessions,
@@ -79,7 +78,7 @@ export function SessionView({
   const nonLoopEvents = snapshot.events.filter((e) => e.type !== 'loop_alert');
 
   return (
-    <div className="space-y-3">
+    <div className="stack">
       {/* 顶部全宽对话选择器 + 精简状态副行 */}
       <div className="space-y-1.5">
         <SessionPicker
@@ -94,16 +93,10 @@ export function SessionView({
           onOpenDropdown={onLoadSessions}
           onRefresh={onRefresh}
         />
-        <div
-          className="px-1 flex items-center justify-between gap-2 text-[11px]"
-          style={{ color: 'var(--fg-muted)' }}
-        >
-          <span className="font-medium truncate" style={{ color: 'var(--fg-secondary)' }}>
-            {snapshot.model}
-          </span>
-          <span className="num shrink-0">
-            {phaseLabel} · {snapshot.turnCount} 轮 / {snapshot.requestCount} 步
-          </span>
+        <div className="session-meta">
+          <span title={snapshot.model} className="truncate">{snapshot.model}</span>
+          <span>{phaseLabel}</span>
+          <span>{snapshot.turnCount} 轮 / {snapshot.requestCount} 次调用</span>
         </div>
       </div>
 
@@ -142,65 +135,19 @@ export function SessionView({
         </div>
       )}
 
-      {/* 上下文圆环 */}
-      <ContextRingCard
-        usedTokens={snapshot.context.usedTokens}
-        maxTokens={snapshot.context.maxTokens}
-        usedPct={snapshot.context.usedPct}
-        estimated={snapshot.context.estimated}
-        level={snapshot.context.level}
-        categories={snapshot.context.categories}
-        canCompact={canCompact}
-        onCompact={onCompact}
-      />
-
-      {/* 核心速度与耗时三格（附悬停说明） */}
-      <div className="grid grid-cols-3 gap-2">
-        <div
-          className="card p-3"
-          title="纯流式输出速度（tokens/秒），已排除首字等待与极短缓冲抖动"
-        >
-          <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            输出速度
-          </div>
-          <div className="num text-[16px] font-semibold mt-1 leading-tight">
-            {formatTps(snapshot.speed.latestTps)}
-            <span className="text-[10px] font-normal ml-0.5" style={{ color: 'var(--fg-muted)' }}>
-              t/s
-            </span>
-          </div>
-          <div className="num text-[10px] mt-1" style={{ color: 'var(--fg-muted)' }}>
-            均值 {formatTps(snapshot.speed.avgTps)}
-          </div>
+      {snapshot.dataSource === 'empty' ? (
+        <div className="card p-5 text-center muted" role="status">
+          暂无模型调用数据。发送消息后，统计将在这里更新。
         </div>
-
-        <div className="card p-3" title="发出请求到收到模型首个 Token 的等待时间（TTFT）">
-          <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            首字延迟
-          </div>
-          <div className="num text-[16px] font-semibold mt-1 leading-tight">
-            {formatDurationMs(snapshot.speed.latestTtftMs)}
-          </div>
-          <div className="num text-[10px] mt-1" style={{ color: 'var(--fg-muted)' }}>
-            均值 {formatDurationMs(snapshot.speed.avgTtftMs)}
-          </div>
-        </div>
-
-        <div className="card p-3" title="最近一次模型调用总耗时（首字延迟 + 生成时间）">
-          <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            最近用时
-          </div>
-          <div className="num text-[16px] font-semibold mt-1 leading-tight">
-            {formatDurationMs(snapshot.speed.lastTurnDurationMs)}
-          </div>
-          <div className="num text-[10px] mt-1" style={{ color: 'var(--fg-muted)' }}>
-            累计 {formatDurationMs(snapshot.speed.totalModelTimeMs || null)}
-          </div>
-        </div>
-      </div>
-
-      {/* Token 总量与拆分 */}
-      <TokenBreakdownCard title="本会话 Token" tokens={snapshot.tokens} />
+      ) : (
+        <>
+          <section className="card">
+            <ContextRingCard context={snapshot.context} onCompact={onCompact} />
+            <MetricStrip speed={snapshot.speed} />
+          </section>
+          <TokenBreakdownCard title="本会话 Token" tokens={snapshot.tokens} />
+        </>
+      )}
 
       {/* 掉缓存 / 上下文压缩节点（有事件才显示） */}
       {nonLoopEvents.length > 0 && (
@@ -208,7 +155,7 @@ export function SessionView({
           <div className="text-xs font-medium">关键节点</div>
           <div className="space-y-1.5">
             {nonLoopEvents.slice(0, 5).map((ev, idx) => {
-              const color = ev.type === 'cache_drop' ? '#f59e0b' : '#3b82f6';
+              const color = ev.type === 'cache_drop' ? 'var(--accent-warn)' : 'var(--accent-info)';
               return (
                 <div
                   key={`${ev.type}-${ev.turn}-${idx}`}

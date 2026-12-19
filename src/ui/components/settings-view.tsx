@@ -53,7 +53,7 @@ function ToggleSwitch({ checked, onChange, label }: ToggleSwitchProps) {
       onClick={() => onChange(!checked)}
       className="relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer"
       style={{
-        background: checked ? '#3b82f6' : 'var(--line-primary)',
+        background: checked ? 'var(--switch-on)' : 'var(--switch-off)',
       }}
     >
       <span
@@ -88,6 +88,7 @@ function PctStepper({ label, value, min, max, accent, onChange }: StepperProps) 
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
+          aria-label={label + "降低"}
           onClick={() => onChange(Math.max(min, value - 5))}
           disabled={value <= min}
           className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-80"
@@ -104,6 +105,7 @@ function PctStepper({ label, value, min, max, accent, onChange }: StepperProps) 
         </span>
         <button
           type="button"
+          aria-label={label + "提高"}
           onClick={() => onChange(Math.min(max, value + 5))}
           disabled={value >= max}
           className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-80"
@@ -157,9 +159,17 @@ export function SettingsView({
     .join(' · ');
 
   return (
-    <div className="space-y-3 text-xs">
+    <div className="stack settings text-xs">
+      <div className="card inset row">
+        <div>
+          <h2>紧凑布局</h2>
+          <p className="muted mt-1">缩减留白和圆环尺寸，保留全部指标</p>
+        </div>
+        <ToggleSwitch label="紧凑布局" checked={settings.compactLayout}
+          onChange={(compactLayout) => onUpdate({ compactLayout })} />
+      </div>
       {/* 1. 对话末尾 0-Token 状态条 */}
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="font-semibold">对话末尾状态条</div>
@@ -288,7 +298,7 @@ export function SettingsView({
       </div>
 
       {/* 2. 连续相同报错提醒 */}
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="font-semibold">连续相同报错提醒</div>
 
         <div className="space-y-2">
@@ -300,6 +310,7 @@ export function SettingsView({
           </div>
           <input
             type="range"
+            aria-label="连续报错提醒次数"
             min={3}
             max={10}
             step={1}
@@ -322,7 +333,7 @@ export function SettingsView({
                   className="absolute top-0 -translate-x-1/2 cursor-pointer transition-colors px-0.5"
                   style={{
                     left: `calc(8px + (100% - 16px) * ${ratio})`,
-                    color: isSelected ? '#3b82f6' : 'var(--fg-muted)',
+                    color: isSelected ? 'var(--accent-info)' : 'var(--fg-muted)',
                     fontWeight: isSelected ? 700 : 400,
                   }}
                 >
@@ -352,16 +363,16 @@ export function SettingsView({
       </div>
 
       {/* 3. 上下文阈值与刷新频率 */}
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="font-semibold">上下文阈值与刷新</div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid thresholds gap-2.5">
           <PctStepper
             label="预警变黄"
             value={settings.contextWarnPct}
             min={40}
             max={Math.min(90, settings.contextDangerPct - 5)}
-            accent="#f59e0b"
+            accent="var(--accent-warn)"
             onChange={(v) => onUpdate({ contextWarnPct: v })}
           />
           <PctStepper
@@ -369,7 +380,7 @@ export function SettingsView({
             value={settings.contextDangerPct}
             min={Math.max(50, settings.contextWarnPct + 5)}
             max={95}
-            accent="#ef4444"
+            accent="var(--accent-danger)"
             onChange={(v) => onUpdate({ contextDangerPct: v })}
           />
         </div>
@@ -381,35 +392,18 @@ export function SettingsView({
               每 {(settings.refreshIntervalMs / 1000).toFixed(0)} 秒
             </span>
           </div>
-          <div
-            className="grid grid-cols-5 p-0.5 rounded-lg gap-0.5"
-            style={{
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--line-subtle)',
-            }}
-          >
-            {REFRESH_OPTIONS.map((opt) => {
-              const active = settings.refreshIntervalMs === opt.ms;
-              return (
-                <button
-                  key={opt.ms}
-                  type="button"
-                  onClick={() => onUpdate({ refreshIntervalMs: opt.ms })}
-                  className="py-1.5 rounded-md num text-xs font-medium cursor-pointer transition-colors"
-                  style={{
-                    background: active ? '#3b82f6' : 'transparent',
-                    color: active ? '#ffffff' : 'var(--fg-secondary)',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+          <div className="segments" role="group" aria-label="自动刷新频率">
+            {REFRESH_OPTIONS.map((opt) => (
+              <button key={opt.ms} type="button" aria-pressed={settings.refreshIntervalMs === opt.ms}
+                onClick={() => onUpdate({ refreshIntervalMs: opt.ms })}>
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="font-semibold">数据来源与隐私</div>
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -442,7 +436,7 @@ export function SettingsView({
       </div>
 
       {/* 4. 版本与更新 */}
-      <div className="card p-4 space-y-3">
+      <div className="card inset space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="font-semibold">版本与更新</div>

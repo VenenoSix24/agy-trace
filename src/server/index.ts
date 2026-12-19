@@ -205,6 +205,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
             autoCheckUpdate: { type: 'boolean' },
             advancedMetrics: { type: 'boolean' },
             hideTitles: { type: 'boolean' },
+            compactLayout: { type: 'boolean' },
           },
         },
         _meta: { ui: { visibility: ['app'] } },

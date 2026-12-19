@@ -23,6 +23,7 @@ export interface TraceSettings {
   autoCheckUpdate: boolean;
   advancedMetrics: boolean;
   hideTitles: boolean;
+  compactLayout: boolean;
 }
 
 export const DEFAULT_SETTINGS: TraceSettings = {
@@ -37,6 +38,7 @@ export const DEFAULT_SETTINGS: TraceSettings = {
   autoCheckUpdate: false,
   advancedMetrics: true,
   hideTitles: false,
+  compactLayout: false,
 };
 
 export interface UpdateCheckResult {

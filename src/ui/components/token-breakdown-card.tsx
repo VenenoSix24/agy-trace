@@ -1,95 +1,55 @@
 import type { TokenBreakdown } from '../../shared/types';
 import { formatPct, formatTokens } from '../utils/format';
 
-interface TokenBreakdownCardProps {
-  title: string;
-  tokens: TokenBreakdown;
-}
+type Segment = [label: string, amount: number, color: string];
 
-/** Token 总量 + 输出（思考/正文）与输入（缓存/新输入）拆分卡片 */
-export function TokenBreakdownCard({ title, tokens }: TokenBreakdownCardProps) {
-  const percent = (n: number) => tokens.totalOutput ? Number((n * 100 / tokens.totalOutput).toFixed(1)) : 0;
-  const thinkPct = percent(tokens.thinking);
-  const responsePct = percent(tokens.response);
-  const cachePct = tokens.cacheHitRate ?? 0;
-
+function Breakdown({ label, total, segments, rate }: {
+  label: string;
+  total: number;
+  segments: Segment[];
+  rate?: number | null;
+}) {
   return (
-    <div className="card p-3.5 space-y-3">
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium">{title}</span>
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            总计
-          </span>
-          <span className="num text-base font-semibold">{formatTokens(tokens.total)}</span>
-        </div>
+    <div className="breakdown">
+      <div className="row">
+        <span>{label} {rate != null && <span className="cache-rate">命中 {formatPct(rate)}</span>}</span>
+        <strong className="figure" title={total.toLocaleString()}>{formatTokens(total)}</strong>
       </div>
-
-      {/* 总输出与思考/正文拆分 */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-xs">
-          <span style={{ color: 'var(--fg-secondary)' }}>总输出</span>
-          <span className="num font-semibold">{formatTokens(tokens.totalOutput)}</span>
-        </div>
-        <div
-          className="h-1.5 rounded-full overflow-hidden flex"
-          style={{ background: 'var(--bg-subtle)' }}
-        >
-          {tokens.hasThinkingSplit && (
-            <div style={{ width: `${thinkPct}%`, background: 'var(--accent-info)' }} />
-          )}
-          <div style={{ width: `${responsePct}%`, background: '#818cf8' }} />
-        </div>
-        {tokens.hasThinkingSplit ? (
-          <div
-            className="flex flex-wrap gap-x-2 items-center justify-between text-[11px] num"
-            style={{ color: 'var(--fg-muted)' }}
-          >
-            <span>
-              思考 {formatTokens(tokens.thinking)} ({thinkPct}%)
-            </span>
-            <span>
-              正文 {formatTokens(tokens.response)} ({responsePct}%)
-            </span>
-            {tokens.unclassified > 0 && (
-              <span>未分类 {formatTokens(tokens.unclassified)} ({percent(tokens.unclassified)}%)</span>
-            )}
-          </div>
-        ) : (
-          <div className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
-            当前日志未区分思考与正文
-          </div>
-        )}
+      <div className="distribution" aria-hidden="true">
+        {segments.map(([name, amount, color]) => (
+          <i key={name} style={{ flex: amount, background: color }} />
+        ))}
       </div>
-
-      {/* 总输入与缓存命中拆分 */}
-      <div className="space-y-1.5 pt-2.5" style={{ borderTop: '1px solid var(--line-subtle)' }}>
-        <div className="flex items-center justify-between text-xs">
-          <span style={{ color: 'var(--fg-secondary)' }}>
-            总输入 · 缓存命中 <strong className="num">{formatPct(tokens.cacheHitRate)}</strong>
+      <div className="breakdown-legend">
+        {segments.length === 0 && '暂无思考与正文拆分数据'}
+        {segments.map(([name, amount, color]) => (
+          <span key={name} title={amount.toLocaleString()}>
+            <i style={{ background: color }} />{name} {formatTokens(amount)}
+            {rate === undefined && total > 0 && ` (${Number((amount * 100 / total).toFixed(1))}%)`}
           </span>
-          <span className="num font-semibold">{formatTokens(tokens.totalInput)}</span>
-        </div>
-        <div
-          className="h-1.5 rounded-full overflow-hidden flex"
-          style={{ background: 'var(--bg-subtle)' }}
-        >
-          <div style={{ width: `${cachePct}%`, background: 'var(--accent-success)' }} />
-          <div
-            style={{
-              width: `${Math.max(0, 100 - cachePct)}%`,
-              background: 'var(--accent-warn)',
-            }}
-          />
-        </div>
-        <div
-          className="flex items-center justify-between text-[11px] num"
-          style={{ color: 'var(--fg-muted)' }}
-        >
-          <span>缓存读取 {formatTokens(tokens.cacheRead)}</span>
-          <span>新输入 {formatTokens(tokens.freshInput)}</span>
-        </div>
+        ))}
       </div>
     </div>
+  );
+}
+
+export function TokenBreakdownCard({ title, tokens }: { title: string; tokens: TokenBreakdown }) {
+  const output: Segment[] = [];
+  if (tokens.hasThinkingSplit) {
+    output.push(['思考', tokens.thinking, 'var(--plot-2)'], ['正文', tokens.response, 'var(--plot-0)']);
+    if (tokens.unclassified > 0) output.push(['未分类', tokens.unclassified, 'var(--plot-4)']);
+  }
+
+  return (
+    <section className="card inset stack">
+      <div className="row">
+        <h2>{title}</h2>
+        <strong className="figure total" title={tokens.total.toLocaleString()}>{formatTokens(tokens.total)}</strong>
+      </div>
+      <Breakdown label="总输入" total={tokens.totalInput} rate={tokens.cacheHitRate} segments={[
+        ['缓存读取', tokens.cacheRead, 'var(--plot-1)'], ['新输入', tokens.freshInput, 'var(--plot-3)'],
+      ]} />
+      <Breakdown label="总输出" total={tokens.totalOutput} segments={output} />
+    </section>
   );
 }
