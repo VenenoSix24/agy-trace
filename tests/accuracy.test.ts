@@ -223,3 +223,27 @@ test('面板按指定会话打开，自动检查默认不联网，开启后节�
   assert.equal((await call('open_trace', { conversationId: 'other' }))?.selectedSessionId, 'other');
   assert.equal((await call('open_trace', {}))?.selectedSessionId, '');
 });
+
+test('时间线按模型调用呈现，仅对已关联的用户输入和真实时间标注轮次及时间', (t) => {
+  const { append, snapshot } = setup(t);
+  const at = '2026-10-20T12:00:06.000Z';
+  append(reply(0, 40, 10, 50));
+  const initial = snapshot();
+  assert.equal(initial.turnCount, 0);
+  assert.equal(initial.requestCount, 1);
+  assert.equal(initial.turns[0].recordedAtMs, undefined);
+  append(user(1), { ...reply(2, 100, 800, 100), tool_calls: [{ name: 'read' }] },
+    { ...reply(3, 200, 0, 100), created_at: at }, user(4), reply(5, 15, 0, 5));
+  const s = snapshot();
+  assert.equal(s.turnCount, 2);
+  assert.equal(s.requestCount, 4);
+  assert.deepEqual(s.turns.map(c => c.userTurn), [2, 1, 1, undefined]);
+  assert.equal(s.turns[1].recordedAtMs, Date.parse(at));
+  assert.equal(s.turns[2].toolRequests, 1);
+  assert.equal(s.tokens.total, 1420);
+  append(...Array.from({ length: 22 }, (_, i) => reply(6 + i, 10, 0, 10)));
+  const latest = snapshot();
+  assert.equal(latest.turns.length, 20);
+  assert.equal(latest.turns[0].turnIndex, 26);
+  assert.equal(latest.tokens.total, 1860);
+});
