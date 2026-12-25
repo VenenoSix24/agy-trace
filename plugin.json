@@ -3,7 +3,7 @@
   "name": "agy-trace",
   "displayName": "agy-trace",
   "version": "0.5.0",
-  "description": "Google Antigravity 桌面版零注入、纯本地状态追踪插件：查看上下文占用、Token 与缓存、输出速度（TPS）、首字延迟（TTFT）与用量总览。",
+  "description": "Google Antigravity 桌面版零注入、本地运行的会话状态追踪与用量分析插件：支持自动跟随会话、上下文占用、Token 与缓存、TPS/TTFT、调用趋势、时间线与工具性能分析。",
   "logo": "assets/logo.svg",
   "license": "MIT",
   "homepage": "https://github.com/VenenoSix24/agy-trace",

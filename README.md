@@ -28,11 +28,12 @@ Google Antigravity 桌面版零注入、本地运行的会话状态追踪与用�
   <img src="./media/p3.png" alt="对话末尾状态条" width="660" />
 </p>
 
-<p align="center">
-  <img src="./media/p1.png" alt="当前会话" width="290" />
-  &nbsp;&nbsp;&nbsp;
-  <img src="./media/p2.png" alt="用量总览" width="290" />
-</p>
+<table align="center">
+  <tr>
+    <td align="center"><img src="./media/p1.png" alt="当前会话" width="290" /></td>
+    <td align="center"><img src="./media/p2.png" alt="用量总览" width="290" /></td>
+  </tr>
+</table>
 
 ## 安装方式
 
