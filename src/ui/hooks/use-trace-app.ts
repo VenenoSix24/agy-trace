@@ -1,10 +1,6 @@
 import { version as buildVersion } from '../../../package.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  App,
-  applyDocumentTheme,
-  applyHostStyleVariables,
-} from '@modelcontextprotocol/ext-apps';
+import { callTool, pageSession, watchTheme } from '../sidecar';
 import {
   DEFAULT_SETTINGS,
   type OverviewSummary,
@@ -15,32 +11,10 @@ import {
   type UpdateCheckResult,
 } from '../../shared/types';
 
-// 管理 MCP App 宿主桥接、定时刷新与配置同步
-
 export type ActiveTab = 'session' | 'overview' | 'settings';
 
-interface InitialPayload {
-  view?: 'session' | 'overview';
-  selectedSessionId?: string;
-  snapshot?: SessionSnapshot;
-  overview?: OverviewSummary;
-  settings?: TraceSettings;
-  version?: string;
-}
-
-function syncHostTheme(ctx?: ReturnType<App['getHostContext']>): void {
-  if (!ctx) return;
-  if (ctx.theme) {
-    applyDocumentTheme(ctx.theme);
-    document.documentElement.setAttribute('data-theme', ctx.theme);
-  }
-  if (ctx.styles?.variables) {
-    applyHostStyleVariables(ctx.styles.variables);
-  }
-}
-
 export function useTraceApp() {
-  const appRef = useRef<App | null>(null);
+  useEffect(watchTheme, []);
   const requests = useRef({ snapshot: 0, overview: 0, sessions: 0 });
   const pendingSnapshot = useRef<number | null>(null);
   const selection = useRef('');
@@ -82,20 +56,6 @@ export function useTraceApp() {
     }, 2400);
   }, []);
 
-  const callTool = useCallback(
-    async <T,>(name: string, args: Record<string, unknown> = {}): Promise<T | null> => {
-      const app = appRef.current;
-      if (!app) return null;
-      try {
-        const res = await app.callServerTool({ name, arguments: args });
-        return (res?.structuredContent as T) || null;
-      } catch {
-        return null;
-      }
-    },
-    [],
-  );
-
   const refreshSnapshot = useCallback(
     async (convId?: string, manual = false) => {
       if (!manual && convId === undefined && pendingSnapshot.current === requests.current.snapshot) return;
@@ -103,19 +63,24 @@ export function useTraceApp() {
       pendingSnapshot.current = seq;
       if (manual) setRefreshing(true);
       try {
-        const target = convId ?? selection.current;
-        const res = await callTool<{ snapshot?: SessionSnapshot }>(
-          'get_snapshot',
-          target ? { conversationId: target } : {},
-        );
+        const target = (convId ?? selection.current) || pageSession();
+        const res = target
+          ? await callTool<{ snapshot?: SessionSnapshot }>('get_snapshot', { conversationId: target })
+          : null;
         if (seq !== requests.current.snapshot) return;
         setLoading(false);
-        if (res?.snapshot && (!target || res.snapshot.conversationId === target)) {
+        if (target !== (selection.current || pageSession())) {
+          setSnapshot(null);
+          return false;
+        }
+        if (res?.snapshot && res.snapshot.conversationId === target) {
           setSnapshot(res.snapshot);
           if (manual) flashNotice('已刷新');
           return true;
         }
+        storeSnapshot(prev => target && prev?.conversationId === target ? prev : null);
         setSnapshotStale(true);
+        if (!target) return false;
         if (manual || convId !== undefined) flashNotice('会话读取失败，请重试');
         return false;
       } finally {
@@ -123,14 +88,14 @@ export function useTraceApp() {
         if (manual) window.setTimeout(() => setRefreshing(false), 300);
       }
     },
-    [callTool, flashNotice],
+    [flashNotice],
   );
 
   const loadSessions = useCallback(async () => {
     const seq = ++requests.current.sessions;
     const res = await callTool<{ sessions?: SessionSummaryItem[] }>('list_sessions');
     if (seq === requests.current.sessions && res?.sessions) setSessions(res.sessions);
-  }, [callTool]);
+  }, []);
 
   const refreshOverview = useCallback(
     async (nextRange?: TimeRange, manual = false) => {
@@ -154,7 +119,7 @@ export function useTraceApp() {
         if (manual) window.setTimeout(() => setRefreshing(false), 300);
       }
     },
-    [callTool, flashNotice, range],
+    [flashNotice, range],
   );
 
   const invalidateStats = useCallback(() => {
@@ -199,7 +164,7 @@ export function useTraceApp() {
       });
       return writes.current;
     },
-    [callTool, flashNotice, refreshSnapshot, invalidateStats],
+    [flashNotice, refreshSnapshot, invalidateStats],
   );
 
   const copyText = useCallback(
@@ -264,7 +229,7 @@ export function useTraceApp() {
         setCheckingUpdate(false);
       }
     },
-    [callTool, flashNotice],
+    [flashNotice],
   );
 
   useEffect(() => {
@@ -273,12 +238,7 @@ export function useTraceApp() {
 
   const openExternalUrl = useCallback(async (url: string) => {
     if (!url) return;
-    const app = appRef.current;
-    try {
-      await app?.openLink({ url });
-    } catch {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
+    window.open(url, '_blank', 'noopener,noreferrer');
   }, []);
 
   const clearToolStats = useCallback(async () => {
@@ -286,7 +246,7 @@ export function useTraceApp() {
     if (!res?.cleared) return flashNotice('清理失败，请检查面板连接');
     invalidateStats();
     flashNotice('已清空插件工具统计和报错记录');
-  }, [callTool, flashNotice, invalidateStats]);
+  }, [flashNotice, invalidateStats]);
 
   const clearLoopAlert = useCallback(async () => {
     const seq = ++requests.current.snapshot;
@@ -294,77 +254,33 @@ export function useTraceApp() {
     const res = await callTool<{ snapshot?: SessionSnapshot }>('reset_loop_alert', {
       conversationId: convId,
     });
-    if (seq === requests.current.snapshot && res?.snapshot) {
+    if (seq === requests.current.snapshot && res?.snapshot && res.snapshot.conversationId === convId &&
+        convId === (selection.current || pageSession())) {
       setSnapshot(res.snapshot);
       flashNotice('已清除提醒');
     }
-  }, [callTool, flashNotice, selectedSessionId, snapshot?.conversationId]);
+  }, [flashNotice, selectedSessionId, snapshot?.conversationId]);
 
   useEffect(() => {
-    const app = new App({ name: 'agy-trace', version: buildVersion }, {});
-    appRef.current = app;
     let cancelled = false;
-    let receivedInitial = false;
-
-    app.ontoolresult = (result) => {
-      const data = result?.structuredContent as InitialPayload | undefined;
-      if (cancelled || !data?.snapshot || !data.view) return;
-      receivedInitial = true;
-      requests.current.snapshot++;
-      requests.current.overview++;
-      requests.current.sessions++;
-      selection.current = data.selectedSessionId ?? '';
-      setSelectedSessionId(selection.current);
-      setSessions([]);
-      setStartupError(false);
-      setActiveTab(data.view);
-      setRange(data.overview?.range ?? 'day');
-      setSnapshot(data.snapshot);
-      setOverviewError(false);
-      setOverview(data.overview ?? null);
-      if (data.settings) setSettings(confirmed.current = data.settings);
-      if (data.version) setVersion(data.version);
-      setLoading(false);
-    };
-
-    app.onhostcontextchanged = (ctx) => syncHostTheme(ctx);
-
-    app
-      .connect()
-      .then(async () => {
-        if (cancelled) return;
-        setConnected(true);
-        syncHostTheme(app.getHostContext());
-        // 仅在宿主未推送初始 toolresult 时立即兜底拉取当前会话与配置（总览页按需加载）
-        if (cancelled || receivedInitial) return;
-
-        const [snapRes, setRes] = await Promise.all([
-          app.callServerTool({ name: 'get_snapshot', arguments: {} }).catch(() => null),
-          app.callServerTool({ name: 'get_settings', arguments: {} }).catch(() => null),
-        ]);
-        if (cancelled || receivedInitial) return;
-
-        const s = (snapRes?.structuredContent as { snapshot?: SessionSnapshot } | undefined)?.snapshot;
-        const setData = setRes?.structuredContent as { settings?: TraceSettings; version?: string } | undefined;
-        setStartupError(!s || !setData?.settings);
-        if (s) setSnapshot(s);
-        if (setData?.settings) setSettings(confirmed.current = setData.settings);
-        if (setData?.version) setVersion(setData.version);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (cancelled || receivedInitial) return;
+    void callTool<{ settings: TraceSettings; version: string }>('get_settings').then(data => {
+      if (cancelled) return;
+      if (!data?.settings) {
         setStartupError(true);
         setLoading(false);
-      });
-
+        return;
+      }
+      setSettings(confirmed.current = data.settings);
+      setVersion(data.version);
+      setConnected(true);
+      void refreshSnapshot();
+    });
     return () => {
       cancelled = true;
-      appRef.current = null;
-      void app.close().catch(() => {});
+      requests.current.snapshot++;
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     };
-  }, [attempt]);
+  }, [attempt, refreshSnapshot]);
 
   const retry = () => {
     if (!startupError) {
@@ -437,6 +353,7 @@ export function useTraceApp() {
     handleSelectRange,
     snapshot,
     snapshotStale,
+    unbound: !selectedSessionId && !pageSession(),
     sessions,
     overview,
     settings,
