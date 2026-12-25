@@ -44,10 +44,18 @@ export function plotTrend(metric: TrendMetric, newestFirst: TurnStat[]) {
     x: calls.length > 1 ? i * 100 / (calls.length - 1) : 50,
     y: values[i] === null ? null : 100 - 100 * values[i] / max,
   }));
-  const path = points.map(({ x, y }, i) => {
-    if (y === null) return '';
-    const cmd = i > 0 && points[i - 1].y !== null ? 'L' : 'M';
-    return `${cmd}${x},${y}`;
-  }).join('');
-  return { max, points, path, count: valid.length };
+  let path = '';
+  let gapPath = '';
+  let previous = '';
+  for (const [i, { x, y }] of points.entries()) {
+    if (y === null) continue;
+    const point = `${x},${y}`;
+    const afterGap = i > 0 && points[i - 1].y === null;
+    if (metric === 'speed' && afterGap && previous) {
+      gapPath += `M${previous}L${point}`;
+    }
+    path += (previous && !afterGap ? 'L' : 'M') + point;
+    previous = point;
+  }
+  return { max, points, path, gapPath, count: valid.length };
 }
