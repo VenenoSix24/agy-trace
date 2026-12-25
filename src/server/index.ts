@@ -1,13 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
-  ListResourcesRequestSchema,
   ListToolsRequestSchema,
-  ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ALL_INLINE_METRICS, STATUS_STYLES, type TimeRange, type TraceSettings } from '../shared/types.js';
 import {
@@ -27,9 +22,6 @@ import { fetchConversationMetaMap } from './conversation-titles.js';
 import { validConversationId } from './local-data.js';
 import { checkForUpdate, readPluginMeta } from './updater.js';
 
-const APP_URI = 'ui://agy-trace/app.html';
-const APP_MIME = 'text/html;profile=mcp-app';
-
 function parseCliDataDir(argv: string[]): string | undefined {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -37,22 +29,6 @@ function parseCliDataDir(argv: string[]): string | undefined {
     if (arg.startsWith('--data-dir=')) return arg.slice('--data-dir='.length);
   }
   return undefined;
-}
-
-function resolveUiHtmlPath(): string {
-  if (process.env.AGY_TRACE_APP_HTML) {
-    return resolve(process.env.AGY_TRACE_APP_HTML);
-  }
-  const here = dirname(fileURLToPath(import.meta.url));
-  return resolve(here, '..', 'ui', 'index.html');
-}
-
-function loadAppHtml(): string {
-  const htmlPath = resolveUiHtmlPath();
-  if (existsSync(htmlPath)) {
-    return readFileSync(htmlPath, 'utf8');
-  }
-  return '<!DOCTYPE html><html><body><p>Agy Trace UI 未构建，请运行 npm run build。</p></body></html>';
 }
 
 function formatSummaryText(
@@ -81,43 +57,10 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
   const meta = readPluginMeta();
   const server = new Server(
     { name: 'agy-trace', version: meta.version },
-    { capabilities: { tools: {}, resources: {} } },
+    { capabilities: { tools: {} } },
   );
 
-  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
-    resources: [
-      {
-        uri: APP_URI,
-        name: 'agy-trace',
-        description: 'agy-trace 状态追踪面板',
-        mimeType: APP_MIME,
-        _meta: {
-          ui: { prefersBorder: false },
-        },
-      },
-    ],
-  }));
-
-  server.setRequestHandler(ReadResourceRequestSchema, async (req) => {
-    if (req.params.uri !== APP_URI) {
-      throw new Error(`Unknown resource: ${req.params.uri}`);
-    }
-    return {
-      contents: [
-        {
-          uri: APP_URI,
-          mimeType: APP_MIME,
-          text: loadAppHtml(),
-          _meta: {
-            ui: { prefersBorder: false },
-          },
-        },
-      ],
-    };
-  });
-
-  let recentUpdate: Awaited<ReturnType<typeof checkForUpdate>> | undefined;
-  let checking: ReturnType<typeof checkForUpdate> | undefined;
+  const execute = createTraceActions(appDataDir, dataDir);
   const supportsApp = () => {
     const extensions = server.getClientCapabilities()?.extensions;
     return Boolean(extensions?.['io.modelcontextprotocol/ui'] || extensions?.['com.google.antigravity/ui']);
@@ -127,7 +70,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       {
         name: 'open_trace',
         title: 'agy-trace',
-        description: '打开 agy-trace 面板查看当前会话上下文、Token、缓存命中率、TTFT、纯解码 TPS 与用量总览。',
+        description: '查看会话统计摘要并提供 agy-trace 侧栏入口。',
         inputSchema: {
           type: 'object',
           properties: {
@@ -137,12 +80,6 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
               enum: ['session', 'overview'],
               description: '可选，初始视图',
             },
-          },
-        },
-        _meta: {
-          ui: { resourceUri: APP_URI },
-          'com.google.antigravity/ui': {
-            entrypoints: [{ type: 'aux_pane', title: 'agy-trace' }],
           },
         },
       },
@@ -243,10 +180,33 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
-    const args = (req.params.arguments || {}) as Record<string, unknown>;
-    const name = req.params.name;
+    return execute(req.params.name, req.params.arguments ?? {}, supportsApp());
+  });
+  return server;
+}
 
-    if (name !== 'open_trace' && !supportsApp()) throw new Error('该操作仅在插件面板中可用');
+export function createPanelHandler(
+  appDataDir = resolveAppDataDir(),
+  dataDir = resolvePluginDataDir(),
+) {
+  const execute = createTraceActions(appDataDir, dataDir);
+  return async (name: string, args: Record<string, unknown> = {}) => {
+    if (name === 'open_trace') throw new Error('面板不支持此操作');
+    if (name === 'get_snapshot' || name === 'reset_loop_alert') {
+      if (typeof args.conversationId !== 'string' || !validConversationId(args.conversationId)) {
+        throw new Error('未关联有效会话');
+      }
+    }
+    const result = await execute(name, args, true);
+    return result.structuredContent;
+  };
+}
+
+function createTraceActions(appDataDir: string, dataDir: string) {
+  let recentUpdate: Awaited<ReturnType<typeof checkForUpdate>> | undefined;
+  let checking: ReturnType<typeof checkForUpdate> | undefined;
+  return async (name: string, args: Record<string, unknown>, panel: boolean) => {
+    if (name !== 'open_trace' && !panel) throw new Error('该操作仅在插件面板中可用');
 
     const id = args.conversationId;
     if (id !== undefined && id !== '' && (typeof id !== 'string' || !validConversationId(id))) {
@@ -260,8 +220,8 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
       const metaMap = await fetchConversationMetaMap(convId);
       // 首屏不扫全量历史 SQLite，列表改为下拉展开时按需懒加载
       const snapshot = buildSessionSnapshot(appDataDir, dataDir, settings, convId, false, metaMap);
-      const content = [{ type: 'text', text: formatSummaryText(snapshot) }];
-      if (!supportsApp()) return { content };
+      const content = [{ type: 'text' as const, text: formatSummaryText(snapshot) + '\n[agy-trace](sidecar://agy-trace/panel/)' }];
+      if (!panel) return { content };
       const overview = view === 'overview' ? buildOverviewSummary(appDataDir, dataDir, 'day') : null;
       return {
         content,
@@ -373,9 +333,7 @@ export function createTraceServer(appDataDir: string, dataDir: string): Server {
     }
 
     throw new Error(`Unknown tool: ${name}`);
-  });
-
-  return server;
+  };
 }
 
 async function main(): Promise<void> {

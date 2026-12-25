@@ -89,7 +89,7 @@ export function SessionPicker({
                 color: isManualLocked ? 'var(--accent-warn)' : 'var(--accent-info)',
               }}
             >
-              {isManualLocked ? '已锁定' : '跟随活跃'}
+              {isManualLocked ? '已锁定' : '跟随页面'}
             </span>
             <ChevronDown
               size={14}
@@ -143,7 +143,7 @@ export function SessionPicker({
           >
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Radio size={13} />
-              <span>自动跟随最新活跃对话</span>
+              <span>自动跟随当前页面</span>
             </span>
             {!isManualLocked && <Check size={14} />}
           </button>

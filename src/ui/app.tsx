@@ -20,6 +20,7 @@ export function App() {
     handleSelectRange,
     snapshot,
     snapshotStale,
+    unbound,
     sessions,
     overview,
     settings,
@@ -85,7 +86,7 @@ export function App() {
         </div>
       ) : startupError || (activeTab === 'session' && !snapshot) ? (
         <div className="card p-6 text-center text-xs space-y-3">
-          <div>{startupError ? '无法连接插件或读取设置' : '无法读取当前会话'}</div>
+          <div>{startupError ? '无法连接插件或读取设置' : unbound ? '当前页面尚未关联会话' : '无法读取当前会话'}</div>
           <button type="button" className="link-button" onClick={retry}>重试</button>
         </div>
       ) : activeTab === 'session' && snapshot ? (

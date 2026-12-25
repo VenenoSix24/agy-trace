@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { handleHookEvent } from '../src/hooks/trace-hook.js';
 import { fetchConversationMetaMap } from '../src/server/conversation-titles.js';
-import { createTraceServer } from '../src/server/index.js';
+import { createPanelHandler, createTraceServer } from '../src/server/index.js';
 import { buildOverviewSummary, buildSessionSnapshot, detectNodeEvents, summarizeCategories } from '../src/server/metrics.js';
 import { loadHookStore, loadSettings, saveSettings } from '../src/server/state-store.js';
 import { formatDurationMs } from '../src/ui/utils/format.js';
@@ -202,6 +202,26 @@ test('会话服务失败后不沿用过期的运行状态', async (t) => {
   online = false;
   now += 3100;
   assert.equal((await fetchConversationMetaMap()).size, 0);
+});
+
+test('Sidecar 指定页面优先于最近活跃会话，缺失或非法 ID 时拒绝回退', async (t) => {
+  const { root, data, log, append, hook } = setup(t);
+  append(reply(0, 100, 0, 20));
+  writeFileSync(log('other'), JSON.stringify(reply(0, 300, 0, 40)) + '\n');
+  hook('PreInvocation', { conversationId: 'other' });
+  assert.equal(loadHookStore(data).lastConversationId, 'other');
+  const panel = createPanelHandler(root, data);
+  for (const [conversationId, tokens] of [['demo', 120], ['other', 340], ['demo', 120]] as const) {
+    const result = await panel('get_snapshot', { conversationId });
+    assert.equal(result?.snapshot?.conversationId, conversationId);
+    assert.equal(result?.snapshot?.tokens.total, tokens);
+  }
+  for (const name of ['get_snapshot', 'reset_loop_alert']) {
+    for (const conversationId of [undefined, '', '../other']) {
+      await assert.rejects(panel(name, { conversationId }), /未关联有效会话/);
+    }
+  }
+  await assert.rejects(panel('open_trace'), /不支持/);
 });
 
 test('面板按指定会话打开，自动检查默认不联网，开启后节流，404 不误报最新', async (t) => {

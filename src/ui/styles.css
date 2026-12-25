@@ -69,6 +69,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+#root {
+  --panel-bg: var(--background, var(--bg-page));
+  background: var(--panel-bg);
+}
+
 .num {
   font-variant-numeric: tabular-nums;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -173,7 +178,8 @@ h2 { font-size: .8125rem; font-weight: 600; }
 .panel-header {
   position: sticky;
   top: 0;
-  background: var(--bg-page);
+  background: var(--panel-bg);
+  color: var(--fg-primary);
   z-index: 40;
   padding-block: var(--gap);
 }
