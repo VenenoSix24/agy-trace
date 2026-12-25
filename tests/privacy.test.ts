@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { handleHookEvent } from '../src/hooks/trace-hook.js';
 import { fetchConversationMetaMap, localServerAddress } from '../src/server/conversation-titles.js';
+import { createPanelHandler } from '../src/server/panel.js';
 import { createTraceServer } from '../src/server/index.js';
 import { safeDatabasePath, sanitizeError } from '../src/server/local-data.js';
 import { buildOverviewSummary, buildSessionSnapshot, listAvailableSessions } from '../src/server/metrics.js';
@@ -75,6 +76,8 @@ test('旧设置默认保留高级指标，关闭后会话、列表与总览都�
   writeFileSync(join(data, 'settings.json'), JSON.stringify({ inlineStatusStyle: 'text', refreshIntervalMs: 5000 }));
   assert.equal(loadSettings(data).advancedMetrics, true);
   assert.equal(loadSettings(data).hideTitles, false);
+  assert.equal(loadSettings(data).compactLayout, false);
+  saveSettings(data, { compactLayout: true });
   const snapshot = () => buildSessionSnapshot(app, data, loadSettings(data), 'demo');
   assert.equal(snapshot().dataSource, 'db');
   assert.equal(snapshot().tokens.total, 150);
@@ -92,6 +95,7 @@ test('旧设置默认保留高级指标，关闭后会话、列表与总览都�
   assert.equal(buildOverviewSummary(app, data, 'all').tokens.total, 200);
   saveSettings(data, { advancedMetrics: true });
   assert.equal(snapshot().tokens.total, 150);
+  assert.equal(loadSettings(data).compactLayout, true);
   assert.equal(loadSettings(data).inlineStatusStyle, 'text');
   assert.equal(loadSettings(data).refreshIntervalMs, 5000);
   assert.deepEqual(readFileSync(file), original);
@@ -114,12 +118,16 @@ test('状态条只输出 user_markdown，不发模型消息或强制续写', (t)
   const { app, data } = fixture(t);
   const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected network'); });
   const payload = { hookEventName: 'PostInvocation', conversationId: 'demo', initialNumSteps: 1 };
-  for (const inlineStatusStyle of ['icon', 'text'] as const) {
+  const expected = {
+    icon: '**`TRACE`** `🪙 用量 200`', text: '**`TRACE`** `用量 200`',
+    tags: '**`TRACE`** `🪙 200`', minimal: '**`TRACE`** `200 Token`', progress: '**`TRACE`** `🪙 200`',
+  };
+  for (const inlineStatusStyle of Object.keys(expected) as (keyof typeof expected)[]) {
     const styleData = join(data, inlineStatusStyle);
     saveSettings(styleData, { inlineStatusStyle, inlineStatusMetrics: ['turnTokens'] });
-    const label = inlineStatusStyle === 'icon' ? '🪙 用量 200' : '用量 200';
+    assert.equal(loadSettings(styleData).inlineStatusStyle, inlineStatusStyle);
     assert.deepEqual(handleHookEvent(payload, app, styleData), {
-      injectSteps: [{ systemMessage: { systemMessage: '', metadata: { user_markdown: '**`TRACE`** `' + label + '`' } } }],
+      injectSteps: [{ systemMessage: { systemMessage: '', metadata: { user_markdown: expected[inlineStatusStyle] } } }],
     });
   }
   saveSettings(data, { inlineStatusEnabled: false });
@@ -143,19 +151,21 @@ test('面板确认后才清理统计，保留设置、会话日志和进行中�
     await client.connect(right);
     try {
       const names = (await client.listTools()).tools.map((tool) => tool.name);
-      assert.equal(names.includes('clear_tool_stats'), ui);
-      if (!ui) assert.deepEqual(names, ['open_trace']);
+      assert.deepEqual(names, ['open_trace']);
       await assert.rejects(client.callTool({ name: 'open_trace', arguments: { conversationId: '../other' } }));
-      const clear = (confirmed: boolean) => client.callTool({ name: 'clear_tool_stats', arguments: { confirmed } });
-      await assert.rejects(clear(false));
-      if (!ui) await assert.rejects(clear(true));
-      assert.equal(loadHookStore(data).globalTools.unknown.calls, 1);
-      if (ui) await clear(true);
+      await assert.rejects(client.callTool({ name: 'clear_tool_stats', arguments: { confirmed: true } }));
+      await assert.rejects(client.callTool({ name: 'update_settings', arguments: { hideTitles: false } }));
     } finally {
       await client.close();
       await server.close();
     }
   }
+  const panel = createPanelHandler(app, data);
+  await assert.rejects(panel('update_settings', { hideTitles: 'false' }));
+  await assert.rejects(panel('update_settings', { unknown: true }));
+  await assert.rejects(panel('clear_tool_stats', { confirmed: false }));
+  assert.equal(loadHookStore(data).globalTools.unknown.calls, 1);
+  await panel('clear_tool_stats', { confirmed: true });
   const state = loadHookStore(data);
   assert.deepEqual(state.globalTools, {});
   assert.deepEqual(state.dailyTools, {});

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Copy, ExternalLink, Minus, Plus, RefreshCw } from 'lucide-react';
+import { UsageGuide } from './usage-guide';
+import { StatusOptions } from './status-options';
 import type {
-  InlineStatusMetric,
-  InlineStatusStyle,
   TraceSettings,
   UpdateCheckResult,
 } from '../../shared/types';
@@ -16,7 +16,7 @@ interface SettingsViewProps {
   onUpdate: (patch: Partial<TraceSettings>) => void;
   onCheckUpdate: () => void;
   onCopyUpdateCmd: () => void;
-  onOpenRelease: (url: string) => void;
+  onOpenLink: (url: string) => void;
 }
 
 const REFRESH_OPTIONS = [
@@ -25,14 +25,6 @@ const REFRESH_OPTIONS = [
   { ms: 3000, label: '3s' },
   { ms: 5000, label: '5s' },
   { ms: 10000, label: '10s' },
-];
-
-const METRIC_CHIPS: { id: InlineStatusMetric; label: string; icon: string; sample: string }[] = [
-  { id: 'tps', label: '速度', icon: '🚀', sample: '64.5 t/s' },
-  { id: 'ttft', label: '首字', icon: '⏳', sample: '0.82s' },
-  { id: 'cache', label: '缓存', icon: '📦', sample: '86%' },
-  { id: 'context', label: '上下文', icon: '📊', sample: '42%' },
-  { id: 'turnTokens', label: '用量', icon: '🪙', sample: '1.2k' },
 ];
 
 const THRESHOLD_TICKS = [3, 4, 5, 6, 7, 8, 9, 10];
@@ -53,7 +45,7 @@ function ToggleSwitch({ checked, onChange, label }: ToggleSwitchProps) {
       onClick={() => onChange(!checked)}
       className="relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer"
       style={{
-        background: checked ? '#3b82f6' : 'var(--line-primary)',
+        background: checked ? 'var(--switch-on)' : 'var(--switch-off)',
       }}
     >
       <span
@@ -88,6 +80,7 @@ function PctStepper({ label, value, min, max, accent, onChange }: StepperProps) 
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
+          aria-label={label + "降低"}
           onClick={() => onChange(Math.max(min, value - 5))}
           disabled={value <= min}
           className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-80"
@@ -104,6 +97,7 @@ function PctStepper({ label, value, min, max, accent, onChange }: StepperProps) 
         </span>
         <button
           type="button"
+          aria-label={label + "提高"}
           onClick={() => onChange(Math.min(max, value + 5))}
           disabled={value >= max}
           className="w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-80"
@@ -130,36 +124,23 @@ export function SettingsView({
   onClearToolStats,
   onCheckUpdate,
   onCopyUpdateCmd,
-  onOpenRelease,
+  onOpenLink,
 }: SettingsViewProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const thresholdPct = ((settings.loopBreakerThreshold - 3) / (10 - 3)) * 100;
-  const selectedSet = new Set(settings.inlineStatusMetrics);
-
-  const toggleMetric = (id: InlineStatusMetric) => {
-    const next = new Set(selectedSet);
-    if (next.has(id)) {
-      if (next.size <= 1) return;
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
-    const ordered = METRIC_CHIPS.map((m) => m.id).filter((m) => next.has(m));
-    onUpdate({ inlineStatusMetrics: ordered });
-  };
-
-  const previewText = METRIC_CHIPS.filter((m) => selectedSet.has(m.id))
-    .map((m) =>
-      settings.inlineStatusStyle === 'icon'
-        ? `${m.icon} ${m.label} ${m.sample}`
-        : `${m.label} ${m.sample}`,
-    )
-    .join(' · ');
 
   return (
-    <div className="space-y-3 text-xs">
+    <div className="stack settings text-xs">
+      <div className="card inset row">
+        <div>
+          <h2>紧凑布局</h2>
+          <p className="muted mt-1">缩减留白和圆环尺寸，保留全部指标</p>
+        </div>
+        <ToggleSwitch label="紧凑布局" checked={settings.compactLayout}
+          onChange={(compactLayout) => onUpdate({ compactLayout })} />
+      </div>
       {/* 1. 对话末尾 0-Token 状态条 */}
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="font-semibold">对话末尾状态条</div>
@@ -174,121 +155,11 @@ export function SettingsView({
           />
         </div>
 
-        <div
-          className="pt-3.5 space-y-3.5"
-          style={{
-            borderTop: '1px solid var(--line-subtle)',
-            opacity: settings.inlineStatusEnabled ? 1 : 0.55,
-          }}
-        >
-          {/* 风格切换 */}
-          <div className="flex items-center justify-between gap-2">
-            <span style={{ color: 'var(--fg-secondary)' }}>展示风格</span>
-            <div
-              className="inline-flex p-0.5 rounded-lg gap-0.5"
-              style={{
-                background: 'var(--bg-subtle)',
-                border: '1px solid var(--line-subtle)',
-              }}
-            >
-              {(['icon', 'text'] as InlineStatusStyle[]).map((styleId) => {
-                const active = settings.inlineStatusStyle === styleId;
-                return (
-                  <button
-                    key={styleId}
-                    type="button"
-                    onClick={() => onUpdate({ inlineStatusStyle: styleId })}
-                    className="px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
-                    style={{
-                      background: active ? '#3b82f6' : 'transparent',
-                      color: active ? '#ffffff' : 'var(--fg-secondary)',
-                    }}
-                  >
-                    {styleId === 'icon' ? '图标版' : '文字版'}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 自定义显示指标 */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span style={{ color: 'var(--fg-secondary)' }}>显示指标</span>
-              <span className="num text-[10px]" style={{ color: 'var(--fg-muted)' }}>
-                已选 {selectedSet.size}/{METRIC_CHIPS.length}
-              </span>
-            </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {METRIC_CHIPS.map((chip) => {
-                const active = selectedSet.has(chip.id);
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() => toggleMetric(chip.id)}
-                    className="py-1.5 rounded-lg text-[11px] font-medium text-center cursor-pointer transition-colors"
-                    style={
-                      active
-                        ? {
-                            background: 'rgba(59, 130, 246, 0.14)',
-                            color: '#3b82f6',
-                            border: '1px solid rgba(59, 130, 246, 0.32)',
-                          }
-                        : {
-                            background: 'var(--bg-subtle)',
-                            color: 'var(--fg-muted)',
-                            border: '1px solid var(--line-subtle)',
-                          }
-                    }
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 独立预览框 */}
-          <div
-            className="p-2.5 rounded-xl space-y-1.5"
-            style={{
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--line-subtle)',
-            }}
-          >
-            <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--fg-muted)' }}>
-              <span>效果预览</span>
-              <span>新回复生效</span>
-            </div>
-            <div className="flex items-start gap-1.5 font-mono text-[11px] leading-relaxed">
-              <span
-                className="px-1.5 py-0.5 rounded font-bold shrink-0"
-                style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--line-primary)',
-                  color: 'var(--fg-primary)',
-                }}
-              >
-                TRACE
-              </span>
-              <span
-                className="px-2 py-0.5 rounded flex-1 min-w-0 break-words"
-                style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--line-subtle)',
-                  color: 'var(--fg-primary)',
-                }}
-              >
-                {previewText}
-              </span>
-            </div>
-          </div>
-        </div>
+        <StatusOptions settings={settings} onUpdate={onUpdate} />
       </div>
 
       {/* 2. 连续相同报错提醒 */}
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="font-semibold">连续相同报错提醒</div>
 
         <div className="space-y-2">
@@ -300,6 +171,7 @@ export function SettingsView({
           </div>
           <input
             type="range"
+            aria-label="连续报错提醒次数"
             min={3}
             max={10}
             step={1}
@@ -310,7 +182,7 @@ export function SettingsView({
               background: `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${thresholdPct}%, var(--line-primary) ${thresholdPct}%, var(--line-primary) 100%)`,
             }}
           />
-          <div className="relative h-4 num text-[10px]">
+          <div className="relative h-5 num text-[11px]">
             {THRESHOLD_TICKS.map((n, idx) => {
               const isSelected = settings.loopBreakerThreshold === n;
               const ratio = idx / (THRESHOLD_TICKS.length - 1);
@@ -319,10 +191,10 @@ export function SettingsView({
                   key={n}
                   type="button"
                   onClick={() => onUpdate({ loopBreakerThreshold: n })}
-                  className="absolute top-0 -translate-x-1/2 cursor-pointer transition-colors px-0.5"
+                  className="absolute top-0 -translate-x-1/2 whitespace-nowrap cursor-pointer transition-colors px-0.5"
                   style={{
                     left: `calc(8px + (100% - 16px) * ${ratio})`,
-                    color: isSelected ? '#3b82f6' : 'var(--fg-muted)',
+                    color: isSelected ? 'var(--accent-info)' : 'var(--fg-muted)',
                     fontWeight: isSelected ? 700 : 400,
                   }}
                 >
@@ -352,16 +224,16 @@ export function SettingsView({
       </div>
 
       {/* 3. 上下文阈值与刷新频率 */}
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="font-semibold">上下文阈值与刷新</div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid thresholds gap-2.5">
           <PctStepper
             label="预警变黄"
             value={settings.contextWarnPct}
             min={40}
             max={Math.min(90, settings.contextDangerPct - 5)}
-            accent="#f59e0b"
+            accent="var(--accent-warn)"
             onChange={(v) => onUpdate({ contextWarnPct: v })}
           />
           <PctStepper
@@ -369,7 +241,7 @@ export function SettingsView({
             value={settings.contextDangerPct}
             min={Math.max(50, settings.contextWarnPct + 5)}
             max={95}
-            accent="#ef4444"
+            accent="var(--accent-danger)"
             onChange={(v) => onUpdate({ contextDangerPct: v })}
           />
         </div>
@@ -381,35 +253,18 @@ export function SettingsView({
               每 {(settings.refreshIntervalMs / 1000).toFixed(0)} 秒
             </span>
           </div>
-          <div
-            className="grid grid-cols-5 p-0.5 rounded-lg gap-0.5"
-            style={{
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--line-subtle)',
-            }}
-          >
-            {REFRESH_OPTIONS.map((opt) => {
-              const active = settings.refreshIntervalMs === opt.ms;
-              return (
-                <button
-                  key={opt.ms}
-                  type="button"
-                  onClick={() => onUpdate({ refreshIntervalMs: opt.ms })}
-                  className="py-1.5 rounded-md num text-xs font-medium cursor-pointer transition-colors"
-                  style={{
-                    background: active ? '#3b82f6' : 'transparent',
-                    color: active ? '#ffffff' : 'var(--fg-secondary)',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+          <div className="segments" role="group" aria-label="自动刷新频率">
+            {REFRESH_OPTIONS.map((opt) => (
+              <button key={opt.ms} type="button" aria-pressed={settings.refreshIntervalMs === opt.ms}
+                onClick={() => onUpdate({ refreshIntervalMs: opt.ms })}>
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
-      <div className="card p-4 space-y-3.5">
+      <div className="card inset space-y-3.5">
         <div className="font-semibold">数据来源与隐私</div>
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -441,8 +296,9 @@ export function SettingsView({
         )}
       </div>
 
-      {/* 4. 版本与更新 */}
-      <div className="card p-4 space-y-3">
+      <UsageGuide onOpen={onOpenLink} />
+
+      <div className="card inset space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="font-semibold">版本与更新</div>
@@ -488,7 +344,7 @@ export function SettingsView({
               {updateInfo.hasUpdate && updateInfo.releaseUrl && (
                 <button
                   type="button"
-                  onClick={() => onOpenRelease(updateInfo.releaseUrl)}
+                  onClick={() => onOpenLink(updateInfo.releaseUrl)}
                   className="inline-flex items-center gap-1 font-medium shrink-0 cursor-pointer underline"
                 >
                   <span>发布页</span>

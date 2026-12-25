@@ -62,6 +62,7 @@ export function SessionPicker({
             setOpen(next);
             if (next) onOpenDropdown();
           }}
+          aria-expanded={open}
           title={displayTitle}
           className="flex-1 min-w-0 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
           style={{
@@ -80,15 +81,15 @@ export function SessionPicker({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span
-              className="text-[10px] font-medium px-1.5 py-0.5 rounded-md"
+              className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
               style={{
                 background: isManualLocked
-                  ? 'rgba(245, 158, 11, 0.14)'
-                  : 'rgba(59, 130, 246, 0.14)',
-                color: isManualLocked ? '#f59e0b' : '#3b82f6',
+                  ? 'var(--surface-warn)'
+                  : 'var(--surface-info)',
+                color: isManualLocked ? 'var(--accent-warn)' : 'var(--accent-info)',
               }}
             >
-              {isManualLocked ? '已锁定' : '跟随活跃'}
+              {isManualLocked ? '已锁定' : '跟随页面'}
             </span>
             <ChevronDown
               size={14}
@@ -142,7 +143,7 @@ export function SessionPicker({
           >
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Radio size={13} />
-              <span>自动跟随最新活跃对话</span>
+              <span>自动跟随当前页面</span>
             </span>
             {!isManualLocked && <Check size={14} />}
           </button>

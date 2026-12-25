@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 // 解析公开会话日志 transcript.jsonl
 
 export interface TranscriptPlannerStep {
+  userTurn?: number;
+  recordedAtMs?: number;
   stepIndex: number;
   identity: string;
   createdAtMs: number;
@@ -52,7 +54,7 @@ export interface TranscriptData {
   firstUserPrompt: string;
   toolCounts: Map<string, number>;
   lastUpdatedMs: number;
-  lastCheckpoint: TranscriptCheckpoint | null;
+  checkpoints: TranscriptCheckpoint[];
 }
 
 interface CachedTranscript {
@@ -178,7 +180,7 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
   let turnStart = prior?.turnStart ?? 0;
   let userTurns = prior?.userTurns ?? 0;
   let firstUserPrompt = prior?.firstUserPrompt ?? '';
-  let lastCheckpoint = prior?.lastCheckpoint ?? null;
+  const checkpoints = prior?.checkpoints.slice() ?? [];
 
   for (const step of rawSteps) {
     const type = String(step.type || '');
@@ -188,11 +190,11 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
     if (type === 'CHECKPOINT') {
       const createdAtMs =
         typeof step.created_at === 'string' ? Date.parse(step.created_at) || mtimeMs : mtimeMs;
-      lastCheckpoint = {
+      checkpoints.push({
         stepIndex: typeof step.step_index === 'number' ? step.step_index : -1,
         outputTokens: tokenCount(step.output_tokens),
         createdAtMs,
-      };
+      });
       continue;
     }
     if (type === 'USER_INPUT') {
@@ -205,8 +207,8 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
     }
     if (type !== 'PLANNER_RESPONSE') continue;
 
-    const createdAtMs =
-      typeof step.created_at === 'string' ? Date.parse(step.created_at) || mtimeMs : mtimeMs;
+    const recordedAtMs = typeof step.created_at === 'string' ? Date.parse(step.created_at) || undefined : undefined;
+    const createdAtMs = recordedAtMs ?? mtimeMs;
     const toolCalls = Array.isArray(step.tool_calls) ? step.tool_calls : [];
     const toolNames: string[] = [];
     for (const tc of toolCalls) {
@@ -219,6 +221,8 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
 
     finalReply = !toolCalls.length && !step.error && (!step.status || step.status === 'DONE');
     plannerSteps.push({
+      userTurn: userTurns || undefined,
+      recordedAtMs,
       identity: [step.step_index ?? plannerSteps.length, step.created_at ? createdAtMs : 0,
         Number(step.input_tokens), Number(step.cache_read_tokens), Number(step.output_tokens)].join(':'),
       stepIndex: typeof step.step_index === 'number' ? step.step_index : plannerSteps.length,
@@ -240,7 +244,7 @@ function parseTranscript(content: string, mtimeMs: number, previous?: CachedTran
     firstUserPrompt,
     toolCounts,
     lastUpdatedMs: mtimeMs,
-    lastCheckpoint,
+    checkpoints,
   };
 
   return { data, lastIndex, appendable: appendable && !incomplete };

@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { handleHookEvent } from '../src/hooks/trace-hook.js';
 import { fetchConversationMetaMap } from '../src/server/conversation-titles.js';
+import { createPanelHandler } from '../src/server/panel.js';
 import { createTraceServer } from '../src/server/index.js';
 import { buildOverviewSummary, buildSessionSnapshot, detectNodeEvents, summarizeCategories } from '../src/server/metrics.js';
 import { loadHookStore, loadSettings, saveSettings } from '../src/server/state-store.js';
@@ -83,6 +84,10 @@ test('多个工具乱序结束时恢复活动工具，跨日期仅汇总区间�
   assert.equal(stats('day').tools[0].failures, 1);
   assert.equal(stats('day').tools[0].avgDurationMs, 300);
   assert.equal(stats('week').tools[0].avgDurationMs, 170);
+  assert.equal(stats('week').tools[0].totalDurationMs, 340);
+  assert.equal(stats('week').tools[0].maxDurationMs, 300);
+  assert.equal(stats('week').tools[0].timedCalls, 2);
+  assert.equal(stats('week').tools[0].countOnly, false);
   assert.equal(stats('month').tools[0].calls, 2);
   assert.equal(stats('all').tools[0].calls, 7);
   assert.equal(stats('day').hasUndatedTools, true);
@@ -200,6 +205,26 @@ test('会话服务失败后不沿用过期的运行状态', async (t) => {
   assert.equal((await fetchConversationMetaMap()).size, 0);
 });
 
+test('Sidecar 指定页面优先于最近活跃会话，缺失或非法 ID 时拒绝回退', async (t) => {
+  const { root, data, log, append, hook } = setup(t);
+  append(reply(0, 100, 0, 20));
+  writeFileSync(log('other'), JSON.stringify(reply(0, 300, 0, 40)) + '\n');
+  hook('PreInvocation', { conversationId: 'other' });
+  assert.equal(loadHookStore(data).lastConversationId, 'other');
+  const panel = createPanelHandler(root, data);
+  for (const [conversationId, tokens] of [['demo', 120], ['other', 340], ['demo', 120]] as const) {
+    const result = await panel('get_snapshot', { conversationId });
+    assert.equal(result?.snapshot?.conversationId, conversationId);
+    assert.equal(result?.snapshot?.tokens.total, tokens);
+  }
+  for (const name of ['get_snapshot', 'reset_loop_alert']) {
+    for (const conversationId of [undefined, '', '../other']) {
+      await assert.rejects(panel(name, { conversationId }), /未关联有效会话/);
+    }
+  }
+  await assert.rejects(panel('open_trace'), /不支持/);
+});
+
 test('面板按指定会话打开，自动检查默认不联网，开启后节流，404 不误报最新', async (t) => {
   const { root, data } = setup(t);
   const mock = t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 404 }));
@@ -213,7 +238,8 @@ test('面板按指定会话打开，自动检查默认不联网，开启后节�
   t.after(async () => { await client.close(); await server.close(); });
   const call = async (name: string, args: Record<string, unknown>) =>
     (await client.callTool({ name, arguments: args })).structuredContent as { selectedSessionId?: string } | undefined;
-  const check = () => call('check_update', { automatic: true });
+  const panel = createPanelHandler(root, data);
+  const check = () => panel('check_update', { automatic: true });
   await check();
   assert.equal(mock.mock.callCount(), 0);
   saveSettings(data, { autoCheckUpdate: true });
@@ -222,4 +248,43 @@ test('面板按指定会话打开，自动检查默认不联网，开启后节�
   assert.equal(mock.mock.callCount(), 2);
   assert.equal((await call('open_trace', { conversationId: 'other' }))?.selectedSessionId, 'other');
   assert.equal((await call('open_trace', {}))?.selectedSessionId, '');
+});
+
+test('时间线按模型调用呈现，仅对已关联的用户输入和真实时间标注轮次及时间', (t) => {
+  const { append, snapshot } = setup(t);
+  const at = '2026-10-20T12:00:06.000Z';
+  append(reply(0, 40, 10, 50));
+  const initial = snapshot();
+  assert.equal(initial.turnCount, 0);
+  assert.equal(initial.requestCount, 1);
+  assert.equal(initial.turns[0].recordedAtMs, undefined);
+  append(user(1), { ...reply(2, 100, 800, 100), tool_calls: [{ name: 'read' }] },
+    { ...reply(3, 200, 0, 100), created_at: at }, user(4), reply(5, 15, 0, 5));
+  const s = snapshot();
+  assert.equal(s.turnCount, 2);
+  assert.equal(s.requestCount, 4);
+  assert.deepEqual(s.turns.map(c => c.userTurn), [2, 1, 1, undefined]);
+  assert.equal(s.turns[1].recordedAtMs, Date.parse(at));
+  assert.equal(s.turns[2].toolRequests, 1);
+  assert.equal(s.tokens.total, 1420);
+  append(...Array.from({ length: 22 }, (_, i) => reply(6 + i, 10, 0, 10)));
+  const latest = snapshot();
+  assert.equal(latest.turns.length, 20);
+  assert.equal(latest.turns[0].turnIndex, 26);
+  assert.equal(latest.tokens.total, 1860);
+});
+
+test('日志追加压缩记录并回退时重新计数，只有日志的工具不推断耗时或失败率', (t) => {
+  const { append, snapshot } = setup(t);
+  const created_at = '2026-10-20T12:00:06.000Z';
+  const checkpoint = (step_index: number) => ({ type: 'CHECKPOINT', created_at, step_index, output_tokens: 200 });
+  append(user(0), { ...reply(1, 50, 0, 50), created_at, tool_calls: [{ name: 'read' }] }, checkpoint(2));
+  const initial = snapshot();
+  assert.equal(initial.tools[0].countOnly, true);
+  assert.equal(initial.tools[0].timedCalls, 0);
+  assert.deepEqual(initial.compression, { count: 1, summaryTokens: 200 });
+  append({ ...reply(3, 100, 800, 100), created_at }, checkpoint(4));
+  assert.equal(snapshot().compression?.count, 2);
+  append({ ...reply(2, 200, 0, 100), created_at });
+  assert.equal(snapshot().compression, null);
 });

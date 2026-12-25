@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { sanitizeError, validConversationId } from './local-data.js';
 import {
   ALL_INLINE_METRICS,
+  STATUS_STYLES,
   DEFAULT_SETTINGS,
   type InlineStatusMetric,
   type TraceSettings,
@@ -107,14 +108,12 @@ export function clampSettings(raw: Partial<TraceSettings>): TraceSettings {
   return {
     advancedMetrics: raw.advancedMetrics !== false,
     hideTitles: raw.hideTitles === true,
+    compactLayout: raw.compactLayout === true,
     inlineStatusEnabled:
       typeof raw.inlineStatusEnabled === 'boolean'
         ? raw.inlineStatusEnabled
         : DEFAULT_SETTINGS.inlineStatusEnabled,
-    inlineStatusStyle:
-      rawStyle === 'text' || rawStyle === 'icon'
-        ? rawStyle
-        : DEFAULT_SETTINGS.inlineStatusStyle,
+    inlineStatusStyle: STATUS_STYLES.find(style => style === rawStyle) ?? DEFAULT_SETTINGS.inlineStatusStyle,
     inlineStatusMetrics:
       rawMetrics && rawMetrics.length > 0 ? rawMetrics : DEFAULT_SETTINGS.inlineStatusMetrics,
     loopBreakerThreshold:

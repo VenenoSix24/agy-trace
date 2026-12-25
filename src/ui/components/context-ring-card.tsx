@@ -1,234 +1,70 @@
-import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Minimize2 } from 'lucide-react';
-import type { ContextCategory } from '../../shared/types';
+import { ChevronDown, Copy } from 'lucide-react';
+import type { SessionSnapshot } from '../../shared/types';
 import { formatTokens } from '../utils/format';
 
-interface ContextRingCardProps {
-  usedTokens: number;
-  maxTokens: number;
-  usedPct: number;
-  estimated: boolean;
-  level: 'normal' | 'warn' | 'danger';
-  categories: ContextCategory[];
-  canCompact: boolean;
+const LEVELS = { normal: '充足', warn: '接近上限', danger: '建议压缩' };
+
+export function ContextRingCard({ context, onCompact }: {
+  context: SessionSnapshot['context'];
   onCompact: () => void;
-}
-
-const RADIUS = 35;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-const CAT_COLORS = [
-  '#38bdf8',
-  '#818cf8',
-  '#34d399',
-  '#fbbf24',
-  '#f472b6',
-  '#2dd4bf',
-  '#fb923c',
-  '#a78bfa',
-];
-
-/** 上下文窗口渐变圆环进度、一键压缩与可视化构成图 */
-export function ContextRingCard({
-  usedTokens,
-  maxTokens,
-  usedPct,
-  estimated,
-  level,
-  categories,
-  canCompact,
-  onCompact,
-}: ContextRingCardProps) {
-  const [showCats, setShowCats] = useState(false);
-
-  const { gradStart, gradEnd, badgeBg, badgeColor, statusText, offset, remainPct } = useMemo(() => {
-    const clamped = Math.max(0, Math.min(100, usedPct));
-    const dashOffset = CIRCUMFERENCE * (1 - clamped / 100);
-    const remain = Math.max(0, Number((100 - clamped).toFixed(1)));
-    if (level === 'danger') {
-      return {
-        gradStart: '#f87171',
-        gradEnd: '#dc2626',
-        badgeBg: 'rgba(239, 68, 68, 0.14)',
-        badgeColor: '#ef4444',
-        statusText: '建议压缩',
-        offset: dashOffset,
-        remainPct: remain,
-      };
-    }
-    if (level === 'warn') {
-      return {
-        gradStart: '#fbbf24',
-        gradEnd: '#d97706',
-        badgeBg: 'rgba(245, 158, 11, 0.14)',
-        badgeColor: '#f59e0b',
-        statusText: '接近上限',
-        offset: dashOffset,
-        remainPct: remain,
-      };
-    }
-    return {
-      gradStart: '#38bdf8',
-      gradEnd: '#6366f1',
-      badgeBg: 'rgba(16, 185, 129, 0.14)',
-      badgeColor: '#10b981',
-      statusText: '健康',
-      offset: dashOffset,
-      remainPct: remain,
-    };
-  }, [level, usedPct]);
-
-  const sortedCategories = useMemo(() => {
-    const sorted = categories;
-    const totalCat = sorted.reduce((sum, c) => sum + c.tokens, 0) || usedTokens || 1;
-    const maxCat = Math.max(1, ...sorted.map((c) => c.tokens));
-    return sorted.map((c, idx) => ({
-      ...c,
-      color: CAT_COLORS[idx % CAT_COLORS.length],
-      sharePct: Number(((c.tokens / totalCat) * 100).toFixed(1)),
-      barPct: Math.max(4, Math.round((c.tokens / maxCat) * 100)),
-    }));
-  }, [categories, usedTokens]);
+}) {
+  const { usedTokens, maxTokens, usedPct, estimated, level, categories } = context;
+  const total = categories.reduce((sum, c) => sum + c.tokens, 0);
+  const used = Math.min(100, Math.max(0, usedPct));
+  const remaining = Number((100 - used).toFixed(1));
 
   return (
-    <div className="card p-4 space-y-3">
-      <div className="flex items-center gap-4">
-        <div
-          className="relative w-[88px] h-[88px] shrink-0"
-          title={`${estimated ? '估算' : '当前'}上下文已用 ${usedPct}%，剩余 ${remainPct}%`}
-        >
-          <svg width="88" height="88" viewBox="0 0 88 88" className="-rotate-90">
-            <defs>
-              <linearGradient id="ctxRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={gradStart} />
-                <stop offset="100%" stopColor={gradEnd} />
-              </linearGradient>
-            </defs>
-            <circle
-              cx="44"
-              cy="44"
-              r={RADIUS}
-              fill="none"
-              stroke="var(--bg-subtle)"
-              strokeWidth="7.5"
-            />
-            <circle
-              cx="44"
-              cy="44"
-              r={RADIUS}
-              fill="none"
-              stroke="url(#ctxRingGrad)"
-              strokeWidth="7.5"
-              strokeLinecap="round"
-              strokeDasharray={CIRCUMFERENCE}
-              strokeDashoffset={offset}
-              className="ring-progress"
-            />
+    <div className="context" data-level={level}>
+      <div className="context-main">
+        <div className="dial" title={`剩余 ${remaining}%`}>
+          <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" strokeWidth="7">
+            <circle cx="50" cy="50" r="45" stroke="var(--track)" />
+            <circle cx="50" cy="50" r="45" stroke="currentColor" pathLength="100"
+              className="ring-progress" strokeDasharray="100" strokeDashoffset={100 - used}
+              transform="rotate(-90 50 50)" />
+            <circle cx="50" cy="50" r="37" stroke="var(--fg-muted)" opacity=".65"
+              strokeWidth="2" pathLength="100" strokeDasharray=".28 1.72" />
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="num text-[16px] font-semibold leading-none">{estimated ? '≈' : ''}{usedPct}%</span>
-            <span className="text-[10px] mt-1" style={{ color: 'var(--fg-muted)' }}>
-              余 {remainPct}%
-            </span>
-          </div>
+          <strong className="figure">{estimated && '≈'}{usedPct}%</strong>
         </div>
-
-        <div className="flex-1 min-w-0 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold">上下文空间{estimated ? '（估算）' : ''}</span>
-            <span
-              className="text-[11px] font-medium px-2 py-0.5 rounded-full"
-              style={{ background: badgeBg, color: badgeColor }}
-            >
-              {statusText}
-            </span>
+        <div className="min-w-0">
+          <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
+            <h2>上下文{estimated && '估算'}</h2>
+            <span className="level-label">{LEVELS[level]}</span>
           </div>
-
-          <div className="num text-xs" style={{ color: 'var(--fg-secondary)' }}>
-            {formatTokens(usedTokens)} / {formatTokens(maxTokens)}
+          <div className="context-numbers figure" title={`${usedTokens.toLocaleString()} / ${maxTokens.toLocaleString()} Token`}>
+            <strong>{formatTokens(usedTokens)}</strong> / {formatTokens(maxTokens)}
           </div>
-
-          <button
-            type="button"
-            onClick={onCompact}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-all cursor-pointer shadow-xs hover:brightness-105 active:scale-[0.98]"
-            style={{
-              background:
-                level === 'danger'
-                  ? '#ef4444'
-                  : level === 'warn'
-                    ? '#f59e0b'
-                    : '#3b82f6',
-            }}
-          >
-            <Minimize2 size={13} />
-            <span>压缩上下文</span>
-          </button>
+          <div className="flex items-center gap-x-3 flex-wrap">
+            <span className="muted">剩余 {remaining}%</span>
+            <button className="link-button" type="button" onClick={onCompact} title="复制 /compact，在对话框中粘贴使用">
+              <Copy size={12} /> 压缩上下文
+            </button>
+          </div>
         </div>
       </div>
-
-      {sortedCategories.length > 0 && (
-        <div className="pt-2.5" style={{ borderTop: '1px solid var(--line-subtle)' }}>
-          <button
-            type="button"
-            onClick={() => setShowCats((v) => !v)}
-            className="w-full flex items-center justify-between text-[11px] cursor-pointer"
-            style={{ color: 'var(--fg-secondary)' }}
-          >
-            <span>上下文构成占比（{sortedCategories.length} 项）</span>
-            {showCats ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          </button>
-
-          {showCats && (
-            <div className="mt-2.5 space-y-2.5">
-              {/* 多色堆叠总占比条 */}
-              <div
-                className="h-2 rounded-full overflow-hidden flex gap-[1px]"
-                style={{ background: 'var(--bg-subtle)' }}
-              >
-                {sortedCategories.map((cat) => (
-                  <div
-                    key={cat.label}
-                    title={`${cat.label}: ${formatTokens(cat.tokens)} (${cat.sharePct}%)`}
-                    style={{
-                      width: `${cat.sharePct}%`,
-                      background: cat.color,
-                    }}
-                  />
-                ))}
-              </div>
-
-              {/* 水平条形对比图 */}
-              <div className="space-y-1.5">
-                {sortedCategories.map((cat) => (
-                  <div key={cat.label} className="space-y-0.5 text-[11px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ background: cat.color }}
-                        />
-                        <span className="truncate">{cat.label}</span>
-                      </span>
-                      <span className="num shrink-0" style={{ color: 'var(--fg-secondary)' }}>
-                        {formatTokens(cat.tokens)}{' '}
-                        <span style={{ color: 'var(--fg-muted)' }}>({cat.sharePct}%)</span>
-                      </span>
-                    </div>
-                    <div
-                      className="h-1 rounded-full overflow-hidden"
-                      style={{ background: 'var(--bg-subtle)' }}
-                    >
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${cat.barPct}%`, background: cat.color }}
-                      />
-                    </div>
-                  </div>
-                ))}
+      {total > 0 && (
+        <details className="composition">
+          <summary>
+            上下文构成
+            <span className="distribution" aria-hidden="true">
+              {categories.map((c, i) => (
+                <i key={c.label} style={{ flex: c.tokens, background: `var(--plot-${i % 6})` }} />
+              ))}
+            </span>
+            <ChevronDown size={14} />
+          </summary>
+          {categories.map((c, i) => (
+            <div className="category-row" key={c.label}>
+              <span className="truncate" title={c.label}>{c.label}</span>
+              <span className="figure">{formatTokens(c.tokens)}</span>
+              <span className="figure muted">{(c.tokens / total * 100).toFixed(1)}%</span>
+              <div className="distribution col-span-full">
+                <i style={{ width: c.tokens / total * 100 + '%', background: `var(--plot-${i % 6})` }} />
               </div>
             </div>
-          )}
-        </div>
+          ))}
+        </details>
       )}
     </div>
   );

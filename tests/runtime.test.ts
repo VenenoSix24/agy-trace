@@ -108,6 +108,13 @@ test('复制安装、诊断、软链接升级和卸载不影响源文件', (t) =
   assert.equal(run(['install']).status, 0);
   assert.equal(lstatSync(target).isSymbolicLink(), false);
   assert.deepEqual(readFileSync(join(target, 'plugin.json')), original);
+  const files = ['sidecars/panel/main.mjs', 'sidecars/panel/sidecar.json', 'dist/server/panel.mjs'];
+  for (const file of files) assert.deepEqual(readFileSync(join(target, file)), readFileSync(file));
+  rmSync(join(target, 'sidecars'), { recursive: true });
+  rmSync(join(target, 'dist/server/panel.mjs'));
+  assert.notEqual(run(['doctor']).status, 0);
+  assert.equal(run(['install']).status, 0);
+  for (const file of files) assert.deepEqual(readFileSync(join(target, file)), readFileSync(file));
   const doctor = run(['doctor']);
   assert.equal(doctor.status, 0);
   assert.match(doctor.stdout, /SQLite/);

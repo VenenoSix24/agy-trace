@@ -13,10 +13,11 @@ import type {
   TraceSettings,
   TurnStat,
 } from '../shared/types.js';
+import { compressionStats, latencyChanges } from './insights.js';
 import { DEFAULT_SETTINGS } from '../shared/types.js';
 import { formatCompactTokens } from '../shared/format.js';
 import { readConversationDb, type DecodedGeneration } from './db-reader.js';
-import { getTranscriptPath, readTranscript, type TranscriptData } from './transcript-reader.js';
+import { getTranscriptPath, readTranscript, type TranscriptData, type TranscriptPlannerStep } from './transcript-reader.js';
 import { safeDatabasePath, validConversationId } from './local-data.js';
 import { loadHookStore, loadSettings, type HookStoreData, type ToolRecord } from './state-store.js';
 import type { ConversationMeta } from './conversation-titles.js';
@@ -53,6 +54,9 @@ function toToolStats(records: Record<string, ToolRecord>, fallbackCounts?: Map<s
       name,
       calls: rec.calls,
       failures: rec.failures,
+      timedCalls,
+      totalDurationMs: rec.totalDurationMs,
+      countOnly: false,
       avgDurationMs: timedCalls ? Math.round(rec.totalDurationMs / timedCalls) : 0,
       maxDurationMs: Math.round(rec.maxDurationMs),
     });
@@ -60,7 +64,10 @@ function toToolStats(records: Record<string, ToolRecord>, fallbackCounts?: Map<s
   if (fallbackCounts) {
     for (const [name, calls] of fallbackCounts.entries()) {
       if (!merged.has(name) && calls > 0) {
-        merged.set(name, { name, calls, failures: 0, avgDurationMs: 0, maxDurationMs: 0 });
+        merged.set(name, {
+          name, calls, failures: 0, timedCalls: 0, totalDurationMs: 0,
+          avgDurationMs: 0, maxDurationMs: 0, countOnly: true,
+        });
       }
     }
   }
@@ -181,6 +188,7 @@ function buildTurnsFromDb(gens: DecodedGeneration[], fallbackTimeMs: number): Tu
         turnIndex: i + 1,
         model: g.modelName || 'Unknown',
         timestampMs: g.timestampMs || fallbackTimeMs,
+        recordedAtMs: g.timestampMs || undefined,
         inputTokens: g.inputTokens,
         cacheReadTokens: g.cacheReadTokens,
         outputTokens: g.outputTokens,
@@ -268,7 +276,7 @@ function loadSessionTurns(
     ? turns.length > gens.length ? 'mixed' : 'db'
     : turns.length ? 'transcript' : 'empty';
   const last = turns.at(-1);
-  const checkpoint = transcript?.lastCheckpoint;
+  const checkpoint = transcript?.checkpoints.at(-1);
   const compacted = checkpoint && checkpoint.stepIndex > Math.max(lastIndex, steps.at(-1)?.stepIndex ?? -1)
     && (!lastDb || indexedTail);
   const context = dataSource === 'db' ? lastDb?.context : null;
@@ -286,9 +294,34 @@ function loadSessionTurns(
     ? [...gens].reverse().find((g) => g.context && g.modelName === last.model)?.context?.maxTokens : undefined);
   const contextMax = knownMax ?? inferContextMaxTokens(last?.model || '');
   return {
-    dataSource, turns, transcript, contextUsed, contextMax, contextCategories,
+    dataSource, turns, transcript, contextUsed, contextMax, contextCategories, gens,
     estimated: !context || Boolean(compacted), byStep, logged,
   };
+}
+
+function recentCalls({ turns, transcript, byStep }: ReturnType<typeof loadSessionTurns>): TurnStat[] {
+  const calls = turns.slice(-20).reverse();
+  if (!transcript || !calls.length) return calls;
+  const recent = new Set(calls);
+  const matches = new Map<TurnStat, TranscriptPlannerStep | null>();
+  for (const step of transcript.plannerSteps) {
+    const rows = byStep.get(step.stepIndex);
+    if (!rows) continue;
+    for (const row of rows) {
+      if (!recent.has(row)) continue;
+      matches.set(row, matches.has(row) || rows.length > 1 ? null : step);
+    }
+  }
+  return calls.map(call => {
+    const step = matches.get(call);
+    if (!step) return call;
+    return {
+      ...call,
+      userTurn: step.userTurn,
+      recordedAtMs: call.recordedAtMs ?? step.recordedAtMs,
+      toolRequests: step.toolNames.length,
+    };
+  });
 }
 
 export function getInlineMetrics(
@@ -539,8 +572,9 @@ export function buildSessionSnapshot(
 
   const speed = aggregateSpeed(turns);
   const events = detectNodeEvents(turns);
-  const checkpoint = transcript?.lastCheckpoint;
-  if (checkpoint) {
+  const recent = recentCalls(loaded);
+  const checkpoint = transcript?.checkpoints.at(-1);
+  if (transcript && checkpoint) {
     const nextStep = transcript.plannerSteps.find((step) => step.stepIndex > checkpoint.stepIndex);
     const nextTurn = nextStep && loaded.byStep.get(nextStep.stepIndex)?.[0];
     const next = nextTurn ? nextTurn.turnIndex - 1 : turns.findIndex((turn) => turn.timestampMs > checkpoint.createdAtMs);
@@ -606,12 +640,14 @@ export function buildSessionSnapshot(
       ...speed,
       lastTurnDurationMs: latestTurn?.durationMs ?? measuredDuration ?? null,
     },
-    turnCount: transcript?.userTurns || turns.length,
+    turnCount: transcript?.userTurns ?? 0,
     requestCount: turns.length,
-    turns: turns.slice(-20).reverse(),
+    turns: recent,
+    compression: compressionStats(transcript?.checkpoints ?? [], loaded.gens),
+    performanceChanges: latencyChanges(recent),
     events,
     loopAlert,
-    tools: toToolStats(hookState?.tools || {}, transcript?.toolCounts).slice(0, 10),
+    tools: toToolStats(hookState?.tools || {}, transcript?.toolCounts),
     availableSessions: includeSessionList
       ? buildAvailableSessions(appDataDir, discovered, metaMap, hookStore.conversations, settings)
       : [],
@@ -750,6 +786,6 @@ export function buildOverviewSummary(
     },
     models,
     hasUndatedTools: range !== 'all' && hookStore.hasUndatedTools,
-    tools: toToolStats(range === 'all' ? hookStore.globalTools : toolsInRange(hookStore, startMs, nowMs)).slice(0, 10),
+    tools: toToolStats(range === 'all' ? hookStore.globalTools : toolsInRange(hookStore, startMs, nowMs)),
   };
 }

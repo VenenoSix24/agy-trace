@@ -12,7 +12,6 @@ const TABS: { id: ActiveTab; label: string; Icon: typeof Activity }[] = [
 
 export function App() {
   const {
-    canMessage,
     activeTab,
     setActiveTab,
     selectedSessionId,
@@ -20,6 +19,8 @@ export function App() {
     range,
     handleSelectRange,
     snapshot,
+    snapshotStale,
+    unbound,
     sessions,
     overview,
     settings,
@@ -51,41 +52,23 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen p-3 max-w-2xl mx-auto space-y-3">
-      {/* 顶部导航栏 */}
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold tracking-tight">agy-trace</span>
-        </div>
-        <nav
-          className="inline-flex p-0.5 rounded-lg gap-0.5"
-          style={{ background: 'var(--bg-subtle)', border: '1px solid var(--line-primary)' }}
-        >
-          {TABS.map(({ id, label, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                disabled={startupError || loading}
-                onClick={() => handleTabChange(id)}
-                className="px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
-                style={{
-                  background: active ? 'var(--bg-card)' : 'transparent',
-                  color: active ? 'var(--fg-primary)' : 'var(--fg-muted)',
-                }}
-              >
-                <Icon size={13} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
+    <div className="trace-panel" data-density={settings.compactLayout ? 'compact' : 'regular'}>
+      <header className="panel-header">
+        <span className="wordmark">agy-trace</span>
+        <nav aria-label="插件导航">
+          {TABS.map(({ id, label, Icon }) => (
+            <button key={id} type="button" disabled={startupError || loading}
+              aria-current={activeTab === id ? 'page' : undefined} onClick={() => handleTabChange(id)}>
+              <Icon size={14} aria-hidden="true" />{label}
+            </button>
+          ))}
         </nav>
       </header>
 
       {notice && (
         <div
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[92%] px-3 py-1.5 rounded-xl text-[11px] font-medium text-center leading-snug"
+          role="status"
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none w-max max-w-[92%] px-3 py-1.5 rounded-xl text-[11px] font-medium text-center leading-snug"
           style={{
             background: 'var(--bg-card)',
             color: 'var(--fg-primary)',
@@ -98,21 +81,22 @@ export function App() {
       )}
 
       {loading && !snapshot ? (
-        <div className="card p-6 text-center text-xs" style={{ color: 'var(--fg-muted)' }}>
+        <div role="status" className="card p-6 text-center text-xs" style={{ color: 'var(--fg-muted)' }}>
           正在读取本地会话数据…
         </div>
       ) : startupError || (activeTab === 'session' && !snapshot) ? (
         <div className="card p-6 text-center text-xs space-y-3">
-          <div>{startupError ? '无法连接插件或读取设置' : '无法读取当前会话'}</div>
-          <button type="button" onClick={retry}>重试</button>
+          <div>{startupError ? '无法连接插件或读取设置' : unbound ? '当前页面尚未关联会话' : '无法读取当前会话'}</div>
+          <button type="button" className="link-button" onClick={retry}>重试</button>
         </div>
       ) : activeTab === 'session' && snapshot ? (
         <SessionView
           snapshot={snapshot}
+          stale={snapshotStale}
+          advancedMetrics={settings.advancedMetrics}
           hideTitles={settings.hideTitles}
           sessions={sessions}
           selectedSessionId={selectedSessionId}
-          canCompact={canMessage}
           refreshing={refreshing}
           onSelectSession={handleSelectSession}
           onLoadSessions={() => void loadSessions()}
@@ -139,7 +123,7 @@ export function App() {
           onUpdate={(patch) => void updateSettings(patch)}
           onCheckUpdate={() => void checkUpdate(true)}
           onCopyUpdateCmd={() => void copyUpdateCommand()}
-          onOpenRelease={(url) => void openExternalUrl(url)}
+          onOpenLink={(url) => void openExternalUrl(url)}
         />
       )}
     </div>

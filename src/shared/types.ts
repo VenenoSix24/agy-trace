@@ -1,6 +1,7 @@
 export type TimeRange = 'all' | 'day' | 'week' | 'month';
 
-export type InlineStatusStyle = 'icon' | 'text';
+export const STATUS_STYLES = ['icon', 'text', 'tags', 'minimal', 'progress'] as const;
+export type InlineStatusStyle = typeof STATUS_STYLES[number];
 export type InlineStatusMetric = 'tps' | 'ttft' | 'cache' | 'context' | 'turnTokens';
 
 export const ALL_INLINE_METRICS: InlineStatusMetric[] = [
@@ -23,6 +24,7 @@ export interface TraceSettings {
   autoCheckUpdate: boolean;
   advancedMetrics: boolean;
   hideTitles: boolean;
+  compactLayout: boolean;
 }
 
 export const DEFAULT_SETTINGS: TraceSettings = {
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: TraceSettings = {
   autoCheckUpdate: false,
   advancedMetrics: true,
   hideTitles: false,
+  compactLayout: false,
 };
 
 export interface UpdateCheckResult {
@@ -61,7 +64,16 @@ export interface NodeEvent {
   detail: string;
 }
 
+export interface CompressionStats {
+  count: number;
+  summaryTokens: number | null;
+  window?: { before: number; after: number };
+}
+
 export interface ToolStat {
+  timedCalls: number;
+  totalDurationMs: number;
+  countOnly: boolean;
   name: string;
   calls: number;
   failures: number;
@@ -70,6 +82,9 @@ export interface ToolStat {
 }
 
 export interface TurnStat {
+  userTurn?: number;
+  recordedAtMs?: number;
+  toolRequests?: number;
   turnIndex: number;
   model: string;
   timestampMs: number;
@@ -149,6 +164,8 @@ export interface SessionSnapshot {
   requestCount: number;
   turns: TurnStat[];
   events: NodeEvent[];
+  compression: CompressionStats | null;
+  performanceChanges: string[];
   loopAlert: LoopAlertState | null;
   tools: ToolStat[];
   availableSessions: SessionSummaryItem[];
