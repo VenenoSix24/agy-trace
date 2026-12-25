@@ -9,7 +9,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { handleHookEvent } from '../src/hooks/trace-hook.js';
 import { fetchConversationMetaMap } from '../src/server/conversation-titles.js';
-import { createPanelHandler, createTraceServer } from '../src/server/index.js';
+import { createPanelHandler } from '../src/server/panel.js';
+import { createTraceServer } from '../src/server/index.js';
 import { buildOverviewSummary, buildSessionSnapshot, detectNodeEvents, summarizeCategories } from '../src/server/metrics.js';
 import { loadHookStore, loadSettings, saveSettings } from '../src/server/state-store.js';
 import { formatDurationMs } from '../src/ui/utils/format.js';
@@ -237,7 +238,8 @@ test('面板按指定会话打开，自动检查默认不联网，开启后节�
   t.after(async () => { await client.close(); await server.close(); });
   const call = async (name: string, args: Record<string, unknown>) =>
     (await client.callTool({ name, arguments: args })).structuredContent as { selectedSessionId?: string } | undefined;
-  const check = () => call('check_update', { automatic: true });
+  const panel = createPanelHandler(root, data);
+  const check = () => panel('check_update', { automatic: true });
   await check();
   assert.equal(mock.mock.callCount(), 0);
   saveSettings(data, { autoCheckUpdate: true });

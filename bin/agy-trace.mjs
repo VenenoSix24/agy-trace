@@ -26,9 +26,11 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = resolve(HERE, '..');
 const PLUGIN_NAME = 'agy-trace';
-const REQUIRED_JSON = ['plugin.json', 'hooks.json', 'mcp_config.json'];
+const REQUIRED_JSON = ['plugin.json', 'hooks.json', 'mcp_config.json', 'sidecars/panel/sidecar.json'];
 const REQUIRED_FILES = [
   'dist/server/index.mjs',
+  'dist/server/panel.mjs',
+  'sidecars/panel/main.mjs',
   'dist/hooks/trace-hook.mjs',
   'dist/ui/index.html',
   'assets/logo.svg',
@@ -80,6 +82,11 @@ function validateBundle(rootDir) {
     }
     if (REQUIRED_JSON.includes(rel)) {
       const parsed = JSON.parse(readFileSync(full, 'utf8'));
+      if (rel === 'sidecars/panel/sidecar.json' &&
+          (parsed.command !== 'node' || parsed.args?.[0] !== 'main.mjs' || parsed.has_web_ui !== true ||
+           !parsed.ui_config?.views?.some(view => view.path === '/' && view.entrypoint === 'SIDECAR_UI_ENTRYPOINT_AUX_PANE'))) {
+        throw new Error('Sidecar 面板入口无效');
+      }
       if (rel === 'plugin.json' && (parsed.name !== PLUGIN_NAME || !parsed.version)) {
         throw new Error('插件名称或版本无效');
       }
@@ -250,7 +257,8 @@ const args = process.argv.slice(2);
 const cmd = args[0] || 'help';
 
 try {
-  if (cmd === 'install') cmdInstall(args.slice(1));
+  if (cmd === 'validate') validateBundle(PKG_ROOT);
+  else if (cmd === 'install') cmdInstall(args.slice(1));
   else if (cmd === 'uninstall') cmdUninstall(args.slice(1));
   else if (cmd === 'doctor') cmdDoctor(args.slice(1));
   else printHelp();

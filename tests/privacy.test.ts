@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { handleHookEvent } from '../src/hooks/trace-hook.js';
 import { fetchConversationMetaMap, localServerAddress } from '../src/server/conversation-titles.js';
+import { createPanelHandler } from '../src/server/panel.js';
 import { createTraceServer } from '../src/server/index.js';
 import { safeDatabasePath, sanitizeError } from '../src/server/local-data.js';
 import { buildOverviewSummary, buildSessionSnapshot, listAvailableSessions } from '../src/server/metrics.js';
@@ -150,19 +151,21 @@ test('面板确认后才清理统计，保留设置、会话日志和进行中�
     await client.connect(right);
     try {
       const names = (await client.listTools()).tools.map((tool) => tool.name);
-      assert.equal(names.includes('clear_tool_stats'), ui);
-      if (!ui) assert.deepEqual(names, ['open_trace']);
+      assert.deepEqual(names, ['open_trace']);
       await assert.rejects(client.callTool({ name: 'open_trace', arguments: { conversationId: '../other' } }));
-      const clear = (confirmed: boolean) => client.callTool({ name: 'clear_tool_stats', arguments: { confirmed } });
-      await assert.rejects(clear(false));
-      if (!ui) await assert.rejects(clear(true));
-      assert.equal(loadHookStore(data).globalTools.unknown.calls, 1);
-      if (ui) await clear(true);
+      await assert.rejects(client.callTool({ name: 'clear_tool_stats', arguments: { confirmed: true } }));
+      await assert.rejects(client.callTool({ name: 'update_settings', arguments: { hideTitles: false } }));
     } finally {
       await client.close();
       await server.close();
     }
   }
+  const panel = createPanelHandler(app, data);
+  await assert.rejects(panel('update_settings', { hideTitles: 'false' }));
+  await assert.rejects(panel('update_settings', { unknown: true }));
+  await assert.rejects(panel('clear_tool_stats', { confirmed: false }));
+  assert.equal(loadHookStore(data).globalTools.unknown.calls, 1);
+  await panel('clear_tool_stats', { confirmed: true });
   const state = loadHookStore(data);
   assert.deepEqual(state.globalTools, {});
   assert.deepEqual(state.dailyTools, {});

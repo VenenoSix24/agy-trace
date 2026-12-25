@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 const read = (name) => JSON.parse(readFileSync(name, 'utf8'));
 const pkg = read('package.json');
@@ -17,10 +16,8 @@ if (process.argv.includes('--sync')) {
   if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== 'v' + pkg.version) {
     throw new Error('发布标签与 package.json 的版本不一致');
   }
-  for (const name of ['hooks.json', 'mcp_config.json']) read(name);
-  for (const name of ['hooks/trace-hook.mjs', 'server/index.mjs', 'ui/index.html']) {
-    if (!readFileSync(join('dist', name)).length) throw new Error('构建产物为空 ' + name);
-  }
+  const bundle = spawnSync(process.execPath, ['bin/agy-trace.mjs', 'validate'], { stdio: 'inherit' });
+  if (bundle.status !== 0) throw bundle.error ?? new Error('运行文件校验失败');
   const result = spawnSync('agy', ['plugin', 'validate', '--strict', '.'], { stdio: 'inherit' });
   if (result.error?.code === 'ENOENT') console.warn('未找到 agy，跳过官方严格校验');
   else if (result.error) throw result.error;
