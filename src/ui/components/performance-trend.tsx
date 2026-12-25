@@ -7,7 +7,7 @@ const metrics = Object.keys(TREND_LABELS) as TrendMetric[];
 export function PerformanceTrend({ turns }: { turns: TurnStat[] }) {
   const [metric, setMetric] = useState<TrendMetric>(turns.some(t => t.tps !== null) ? 'speed' : 'tokens');
   const [selected, setSelected] = useState<number | null>(null);
-  const { max, points, path, count } = plotTrend(metric, turns);
+  const { max, points, path, gapPath, count } = plotTrend(metric, turns);
   const current = points.find(p => p.call.turnIndex === selected) ?? points.at(-1);
   if (!current) return null;
   const value = trendLabel(metric, current.value, true);
@@ -42,6 +42,10 @@ export function PerformanceTrend({ turns }: { turns: TurnStat[] }) {
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M0,0 H100 M0,50 H100 M0,100 H100" stroke="var(--track)"
                   strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+                {gapPath && (
+                  <path d={gapPath} stroke="currentColor" fill="none" strokeWidth="1.5"
+                    strokeOpacity=".5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+                )}
                 <path d={path} stroke="currentColor" fill="none" strokeWidth="2"
                   strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               </svg>
@@ -68,9 +72,11 @@ export function PerformanceTrend({ turns }: { turns: TurnStat[] }) {
               )}
             </div>
           </div>
-          <div className="row muted">
+          <div className="row muted flex-wrap">
             <span>{points.length === 1 ? '仅一次调用' : `调用 #${points[0].call.turnIndex} – #${points.at(-1)!.call.turnIndex}`}</span>
-            {count < points.length && <span>缺少 {points.length - count} 次数据</span>}
+            {count < points.length && (
+              <span>缺少 {points.length - count} 次数据{gapPath && '，虚线仅作连接'}</span>
+            )}
           </div>
         </>
       )}
