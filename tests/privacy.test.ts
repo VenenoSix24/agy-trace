@@ -119,7 +119,7 @@ test('状态条只输出 user_markdown，不发模型消息或强制续写', (t)
   const payload = { hookEventName: 'PostInvocation', conversationId: 'demo', initialNumSteps: 1 };
   const expected = {
     icon: '**`TRACE`** `🪙 用量 200`', text: '**`TRACE`** `用量 200`',
-    tags: '`🪙 200`', minimal: '`200 Token`', progress: '`🪙 200`',
+    tags: '**`TRACE`** `🪙 200`', minimal: '**`TRACE`** `200 Token`', progress: '**`TRACE`** `🪙 200`',
   };
   for (const inlineStatusStyle of Object.keys(expected) as (keyof typeof expected)[]) {
     const styleData = join(data, inlineStatusStyle);

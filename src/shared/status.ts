@@ -53,14 +53,14 @@ export function statusLayout(settings: Pick<TraceSettings, 'inlineStatusStyle' |
   }
   const classic = style === 'icon' || style === 'text';
   return {
-    classic,
+    prefix: items.length ? 'TRACE' : '',
     parts: classic && items.length ? [items.join(' · ')] : items,
     separator: style === 'tags' ? ' ' : ' · ',
   };
 }
 
 export function statusMarkdown(settings: TraceSettings, metrics: StatusValues) {
-  const { classic, parts, separator } = statusLayout(settings, metrics);
+  const { prefix, parts, separator } = statusLayout(settings, metrics);
   if (!parts.length) return;
-  return (classic ? '**`TRACE`** ' : '') + parts.map(part => '`' + part + '`').join(separator);
+  return '**`' + prefix + '`** ' + parts.map(part => '`' + part + '`').join(separator);
 }

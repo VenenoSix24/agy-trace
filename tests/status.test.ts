@@ -9,9 +9,9 @@ test('两种原样式保持逐字兼容，新样式保留估算标记和整轮�
   const render = (inlineStatusStyle: InlineStatusStyle) => statusMarkdown({ ...DEFAULT_SETTINGS, inlineStatusStyle }, metrics);
   assert.equal(render('icon'), '**`TRACE`** `🚀 速度 60 t/s · ⏳ 首字 0.72s · 📦 缓存 80% · 📊 上下文 ≈42% · 🪙 用量 1.30k`');
   assert.equal(render('text'), '**`TRACE`** `速度 60 t/s · 首字 0.72s · 缓存 80% · 上下文 ≈42% · 用量 1.30k`');
-  assert.equal(render('tags'), '`🚀 60 t/s` `⏳ 0.72s` `📦 80%` `📊 ≈42%` `🪙 1.30k`');
-  assert.equal(render('minimal'), '`60 t/s` · `0.72s` · `缓存 80%` · `上下文 ≈42%` · `1.30k Token`');
-  assert.match(render('progress')!, /▰{4}▱{6} ≈42%/);
+  assert.equal(render('tags'), '**`TRACE`** `🚀 60 t/s` `⏳ 0.72s` `📦 80%` `📊 ≈42%` `🪙 1.30k`');
+  assert.equal(render('minimal'), '**`TRACE`** `60 t/s` · `0.72s` · `缓存 80%` · `上下文 ≈42%` · `1.30k Token`');
+  assert.equal(render('progress'), '**`TRACE`** `🚀 60 t/s` · `⏳ 0.72s` · `📦 80%` · `▰▰▰▰▱▱▱▱▱▱ ≈42%` · `🪙 1.30k`');
 });
 
 test('所有状态样式都跳过空数据，并保留 0% 命中', () => {

@@ -13,7 +13,7 @@ export function StatusOptions({ settings, onUpdate }: {
   onUpdate: (patch: Partial<TraceSettings>) => void;
 }) {
   const { inlineStatusStyle: style, inlineStatusMetrics: selected } = settings;
-  const { classic, parts, separator } = statusLayout(settings, SAMPLE);
+  const { prefix, parts, separator } = statusLayout(settings, SAMPLE);
   return (
     <div className="status-options">
       <div className="segments" role="group" aria-label="状态条风格">
@@ -39,7 +39,7 @@ export function StatusOptions({ settings, onUpdate }: {
         <div className="row muted mb-2">
           <span>示例预览</span><span>{settings.inlineStatusEnabled ? '新回复生效' : '状态条已关闭'}</span>
         </div>
-        {classic && <strong><code>TRACE</code> </strong>}
+        {prefix && <strong><code>{prefix}</code> </strong>}
         {parts.map((part, i) => (
           <Fragment key={part}>{i > 0 && separator}<code>{part}</code></Fragment>
         ))}
