@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { SidecarApp } from 'sidecar_sdk';
-import { createPanelHandler } from '../../dist/server/index.mjs';
+import { createPanelHandler } from '../../dist/server/panel.mjs';
 
 if (!process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN) throw new Error('Sidecar 未提供面板认证');
 const app = new SidecarApp();

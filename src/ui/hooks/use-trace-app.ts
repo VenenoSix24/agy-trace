@@ -58,6 +58,7 @@ export function useTraceApp() {
 
   const refreshSnapshot = useCallback(
     async (convId?: string, manual = false) => {
+      if (document.hidden) return;
       if (!manual && convId === undefined && pendingSnapshot.current === requests.current.snapshot) return;
       const seq = ++requests.current.snapshot;
       pendingSnapshot.current = seq;
@@ -129,8 +130,9 @@ export function useTraceApp() {
     setOverview(null);
     setOverviewError(false);
     setSessions([]);
+    setSnapshot(null);
     void refreshSnapshot();
-  }, [refreshSnapshot]);
+  }, [refreshSnapshot, setSnapshot]);
 
   useEffect(() => {
     if (activeTab !== 'overview') {
@@ -262,11 +264,27 @@ export function useTraceApp() {
   }, [flashNotice, selectedSessionId, snapshot?.conversationId]);
 
   useEffect(() => {
-    let cancelled = false;
-    void callTool<{ settings: TraceSettings; version: string }>('get_settings').then(data => {
-      if (cancelled) return;
+    let generation = 0;
+    const restore = async () => {
+      const seq = ++generation;
+      if (document.hidden) {
+        requests.current.snapshot++;
+        requests.current.sessions++;
+        requests.current.overview++;
+        setConnected(false);
+        setLoading(true);
+        setSnapshot(null);
+        setSessions([]);
+        setOverview(null);
+        setOverviewError(false);
+        return;
+      }
+      await writes.current;
+      if (seq !== generation) return;
+      const data = await callTool<{ settings: TraceSettings; version: string }>('get_settings');
+      if (seq !== generation) return;
+      setStartupError(!data?.settings);
       if (!data?.settings) {
-        setStartupError(true);
         setLoading(false);
         return;
       }
@@ -274,13 +292,16 @@ export function useTraceApp() {
       setVersion(data.version);
       setConnected(true);
       void refreshSnapshot();
-    });
+    };
+    void restore();
+    document.addEventListener('visibilitychange', restore);
     return () => {
-      cancelled = true;
+      generation++;
+      document.removeEventListener('visibilitychange', restore);
       requests.current.snapshot++;
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     };
-  }, [attempt, refreshSnapshot]);
+  }, [attempt, refreshSnapshot, setSnapshot]);
 
   const retry = () => {
     if (!startupError) {
@@ -309,16 +330,10 @@ export function useTraceApp() {
       delay = ok === false ? Math.min(delay * 2, 30000) : interval;
       if (!stopped && !document.hidden) timer = window.setTimeout(poll, delay);
     };
-    const visibilityChanged = () => {
-      window.clearTimeout(timer);
-      if (!document.hidden) void poll();
-    };
     if (!document.hidden) timer = window.setTimeout(poll, interval);
-    document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibilityChanged);
     };
   }, [activeTab, connected, startupError, loading, refreshSnapshot, settings.refreshIntervalMs]);
 

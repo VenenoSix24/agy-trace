@@ -4,7 +4,7 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue) -or
   throw "请先安装 Node.js >= 22"
 }
 
-foreach ($file in @("dist/server/index.mjs", "dist/hooks/trace-hook.mjs", "dist/ui/index.html")) {
+foreach ($file in @("dist/server/index.mjs", "dist/server/panel.mjs", "dist/hooks/trace-hook.mjs", "dist/ui/index.html")) {
   if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $file) -PathType Leaf)) {
     Push-Location $PSScriptRoot
     try {

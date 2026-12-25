@@ -1,6 +1,6 @@
 {
   "name": "agy-trace",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Google Antigravity 零注入本地状态追踪插件",
   "license": "MIT",
@@ -15,6 +15,7 @@
   "files": [
     "bin/",
     "dist/",
+    "sidecars/panel/",
     "assets/",
     "plugin.json",
     "hooks.json",
@@ -28,7 +29,7 @@
   "scripts": {
     "dev:ui": "vite",
     "build:ui": "vite build",
-    "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.mjs --external:node:sqlite",
+    "build:server": "esbuild src/server/index.ts src/server/panel.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist/server --out-extension:.js=.mjs --external:node:sqlite",
     "build:hook": "esbuild src/hooks/trace-hook.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/hooks/trace-hook.mjs --external:node:sqlite",
     "build": "npm run build:ui && npm run build:server && npm run build:hook",
     "prepare": "npm run build",
@@ -40,7 +41,6 @@
     "verify": "npm run typecheck && npm test && npm run validate"
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "^1.0.0",
     "@modelcontextprotocol/sdk": "^1.26.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
